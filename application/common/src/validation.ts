@@ -68,6 +68,13 @@ export const MOBILE_RULE = {
   },
 }
 
+export const NOK_OPTIONAL_MOBILE_RULE = {
+  pattern: {
+    value: REGEX.MOBILE,
+    message: VALIDATION_MESSAGES.MOBILE_INVALID,
+  },
+}
+
 // Note: no `required` as this is optional
 export const EXTERNALID_RULE = {
   pattern: {

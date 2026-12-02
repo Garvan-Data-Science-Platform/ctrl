@@ -20,6 +20,7 @@ import {
   MOBILE_RULE,
   NAME_RULE,
   POSTCODE_RULE,
+  NOK_OPTIONAL_MOBILE_RULE,
 } from '@common/src/validation'
 
 export const ParticipantEdit = () => {
@@ -249,7 +250,10 @@ export const ParticipantEdit = () => {
           label={'Email'}
         />
         <TextField
-          {...register('profile.nextOfKin.mobile', { ...MOBILE_RULE, required: false })}
+          {...register('profile.nextOfKin.mobile', {
+            ...NOK_OPTIONAL_MOBILE_RULE,
+            setValueAs: (v) => v || null,
+          })}
           error={!!errors.profile?.nextOfKin?.mobile}
           helperText={errors.profile?.nextOfKin?.mobile?.message}
           margin="normal"

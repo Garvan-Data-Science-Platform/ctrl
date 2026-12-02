@@ -48,6 +48,15 @@ describe('Participants', () => {
     cy.contains('1 Smith St').should('exist')
   })
 
+  it('Should allow clearing of NOK mobile', () => {
+    cy.login(TestUsers.ORG_ADMIN.email)
+    cy.visit(`/participants/edit/${TestUsers.PARTICIPANT_UNANSWERED.id}`)
+    cy.contains('Edit Participant').should('exist')
+    cy.get('input[name="profile.nextOfKin.mobile"]').clear()
+    cy.contains('Save').click()
+    cy.url().should('contain', `participants/${TestUsers.PARTICIPANT_UNANSWERED.id}`)
+  })
+
   it('View answers', () => {
     cy.login(TestUsers.ORG_ADMIN.email)
     cy.visit('/participants')
