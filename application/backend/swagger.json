@@ -2787,7 +2787,7 @@
             "$ref": "#/components/schemas/Email"
           },
           "password": {
-            "$ref": "#/components/schemas/Password"
+            "type": "string"
           }
         },
         "required": [

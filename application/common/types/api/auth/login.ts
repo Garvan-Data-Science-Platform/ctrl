@@ -1,8 +1,10 @@
-import { Email, Password, RoleT } from '../../commonTypes'
+import { Email, RoleT } from '../../commonTypes'
 
+// password type used to be 'Password', but we don't want to give validation errors
+// on login, only generic invalid data (to meet OWASP guidelines)
 export interface LoginRequest {
   email: Email
-  password: Password
+  password: string
 }
 
 export interface OTPLoginRequest {

@@ -1131,7 +1131,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "email": {"ref":"Email","required":true},
-            "password": {"ref":"Password","required":true},
+            "password": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
