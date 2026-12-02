@@ -109,8 +109,9 @@ export const STUDY_NAME_RULE = {
   },
 }
 
+// Note: no `required` as this is optional
+// e.g. a study can have an empty Study description
 export const STUDY_DESCRIPTION_RULE = {
-  required: VALIDATION_MESSAGES.REQUIRED,
   pattern: {
     value: REGEX.STUDY_DESCRIPTION,
     message: VALIDATION_MESSAGES.STUDY_DESCRIPTION_INVALID,

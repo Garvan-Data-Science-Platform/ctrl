@@ -29,7 +29,7 @@ export const REGEX = {
   // Source for URL regex: https://regex-snippets.com/url-and-path modified to remove unnecessary escape characters
   URL: /^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)$/,
   STUDY_NAME: SafeText,
-  STUDY_DESCRIPTION: SafeText,
+  STUDY_DESCRIPTION: SafeTextOptional,
   REDCAP_TOKEN: /^[a-fA-F0-9]{32}$/,
   REDCAP_FORM: SafeText,
   // Same REGEX For invite email subject and body text
@@ -147,9 +147,8 @@ export type UserT = User
 export type StudyName = string
 
 /**
- * @minLength 1
  * @maxLength 2048
- * @pattern ^[\u0300-\u036Fa-zA-Z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF0-9\s.,!?:;()'"\-/#@&%$\u00A3\u20AC+_\u2018\u2019\u201C\u201D\u2013\u2014\u2026\u2022\u2265\u2264\u00B0=]+$
+ * @pattern ^[\u0300-\u036Fa-zA-Z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF0-9\s.,!?:;()'"\-/#@&%$\u00A3\u20AC+_\u2018\u2019\u201C\u201D\u2013\u2014\u2026\u2022\u2265\u2264\u00B0=]*$
  * @example "This is a short description of the study"
  */
 export type StudyDescription = string

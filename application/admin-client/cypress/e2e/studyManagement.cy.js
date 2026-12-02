@@ -46,6 +46,20 @@ describe('Study management page', () => {
     cy.contains('STUDY DESCRIPTION').should('exist')
   })
 
+  it('Can clear study description', () => {
+    cy.visit('/studies')
+    cy.get('[data-cy="edit-description-field"]').should('not.exist')
+    cy.get('[data-cy="edit-description"]').eq(1).click()
+    cy.get('[data-cy="edit-description-field"]').type('New Description')
+    cy.contains('Save').click()
+    cy.get('[data-cy="edit-description"]').eq(1).click()
+    cy.get('[data-cy="edit-description-field"] textarea').first().clear()
+    cy.contains('Save').click()
+    cy.reload()
+    cy.contains('New Description').should('not.exist')
+    cy.contains('This description appears on the user portal dashboard').should('not.exist')
+  })
+
   it('Can edit advanced settings', () => {
     cy.visit('/studies')
     cy.get('[data-cy="advanced-toggle"]').eq(1).click()
