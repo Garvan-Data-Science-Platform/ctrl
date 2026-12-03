@@ -109,6 +109,32 @@ describe('REDCap Participant Upload', () => {
       })
     })
 
+    it('should convert emails to lowercase', () => {
+      // force lowercase on import
+      const fileName0 = 'test_participantCaps.csv'
+      const DUPLICATE_ERROR = 'Field must be unique'
+      cy.get('[data-cy="upload-button"]').click()
+      cy.get('input[type="file"]').attachFile(fileName0)
+      cy.contains('Select header row').should('exist')
+      cy.contains('Next').click()
+      cy.contains('Next').click()
+      cy.contains('Confirm').click()
+      cy.contains('Errors detected').should('be.visible')
+      cy.contains('Cancel').click()
+      cy.contains('example@').first().should('be.visible').realHover({ scrollBehavior: 'center' })
+      cy.contains(DUPLICATE_ERROR).should('be.visible')
+
+      // force lowercase when edited manually
+      cy.contains('example@').first().dblclick()
+      cy.get('[role="gridcell"] input:not([type="checkbox"])').clear().type('EXAMPLE@EXAMPLE.COM{enter}')
+
+      cy.contains('example@').first().should('be.visible').realHover({ scrollBehavior: 'center' })
+      cy.contains(DUPLICATE_ERROR).should('be.visible')
+
+      cy.contains('Confirm').click()
+      cy.contains('Errors detected').should('be.visible')
+    })
+
     it('should handle successful API import', () => {
       const redcapInterceptBody = {
         newParticipants: [
