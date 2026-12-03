@@ -660,7 +660,8 @@ describe('AuthController', () => {
       expect(body.message).toBe('Validation Failed')
       expect(body.details).toEqual({
         'bodyRequest.email': { message: 'Invalid value provided' },
-        'bodyRequest.password': { message: 'Invalid value provided' },
+        // Commented out as we do not want to provide validation messages for passwords
+        // 'bodyRequest.password': { message: 'Invalid value provided' },
       })
     })
 
