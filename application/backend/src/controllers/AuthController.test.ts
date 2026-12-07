@@ -13,6 +13,7 @@ import type {
 import prisma from '../PrismaClient'
 import { Role } from '@prisma/client'
 import { resetDB, wipeDB } from 'common/testing/TestHelpers'
+import { LOGIN_ERROR_MESSAGE } from 'common/src/validation'
 import { TestUsers, TestStudies, TestInvites } from 'common/testing/constants'
 import {
   ContactMethod,
@@ -620,7 +621,7 @@ describe('AuthController', () => {
       expect(protectedRouteResponse2.status).toEqual(200)
     })
 
-    it("should return 401 and shouldn't allow the user to login with the incorrect password", async () => {
+    it("should return 401, generic login error message, and shouldn't allow the user to login with the incorrect password", async () => {
       // Login the user with incorrect password
       const loginRequest: LoginRequest = {
         email: testEmail,
@@ -632,10 +633,60 @@ describe('AuthController', () => {
 
       const body = loginResponse.body
       expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
       expect(body.token).toBe(undefined)
     })
 
-    it('should return 422 if validation fails', async () => {
+    it("should return 401, generic login error message, and shouldn't allow the user to login with a short incorrect password", async () => {
+      // Login the user with incorrect password
+      const loginRequest: LoginRequest = {
+        email: testEmail,
+        password: 'short',
+      }
+
+      const loginResponse = await request(app).post('/auth/login').send(loginRequest)
+      expect(loginResponse.status).toEqual(401)
+
+      const body = loginResponse.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    it('should return 401, generic login error message, with incorrect user name (short password)', async () => {
+      // Login the user with incorrect user name and short password
+      const loginRequest: LoginRequest = {
+        email: 'notRegistered@fake.com',
+        password: 'short',
+      }
+
+      const loginResponse = await request(app).post('/auth/login').send(loginRequest)
+      expect(loginResponse.status).toEqual(401)
+
+      const body = loginResponse.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    it('should return 401, generic login error message, with incorrect user name (compliant password)', async () => {
+      // Login the user with incorrect user name and compliant password
+      const loginRequest: LoginRequest = {
+        email: 'notRegistered@fake.com',
+        password: testPassword,
+      }
+
+      const loginResponse = await request(app).post('/auth/login').send(loginRequest)
+      expect(loginResponse.status).toEqual(401)
+
+      const body = loginResponse.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    // Note Validation fails as only sending an email, with no password
+    it('should return 422 (and generic login error message) if validation fails', async () => {
       const loginRequest = {
         email: testEmail,
       }
@@ -645,6 +696,9 @@ describe('AuthController', () => {
 
       const body = response.body
       expect(body.message).toBe('Validation Failed')
+      expect(body.details).toEqual({
+        'bodyRequest.password': { message: 'Invalid value provided' },
+      })
     })
 
     it('should fail validation if provided with empty values', async () => {
@@ -680,6 +734,43 @@ describe('AuthController', () => {
         'bodyRequest.email': { message: 'Invalid value provided' },
       })
     })
+
+    it('should error with generic message if user logging into admin portal', async () => {
+      const loginRequest: LoginRequest = {
+        email: TestUsers.PARTICIPANT_COMPLETED.email,
+        password: TestUsers.PARTICIPANT_COMPLETED.password,
+      }
+
+      const response = await request(app)
+        .post('/auth/login')
+        .set({ 'x-client-type': 'admin-client' })
+        .send(loginRequest)
+      expect(response.status).toEqual(401)
+
+      const body = response.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    it('should error with generic message if admin logging into user portal', async () => {
+      const loginRequest: LoginRequest = {
+        email: TestUsers.STUDY_ADMIN.email,
+        password: TestUsers.STUDY_ADMIN.password,
+      }
+
+      const response = await request(app)
+        .post('/auth/login')
+        .set({ 'x-client-type': 'user-client' })
+        .send(loginRequest)
+      expect(response.status).toEqual(401)
+
+      const body = response.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
     it('Should return an otp token if otp is enabled', async () => {
       jest.replaceProperty(config, 'otp', true)
       const loginRequest: LoginRequest = {
@@ -691,6 +782,7 @@ describe('AuthController', () => {
 
       expect(loginResponse.body.otp_token).toBeDefined()
     })
+
     it('Should lock access for 10 mins if retries exceeded', async () => {
       await prisma.user.update({
         where: { id: TestUsers.PARTICIPANT_UNANSWERED.id },
@@ -708,6 +800,7 @@ describe('AuthController', () => {
       const loginResponse = await request(app).post('/auth/login').send(loginRequest)
       expect(loginResponse.body.details).toBe('Retries exceeded, account locked for 10 minutes')
     })
+
     it('Should lock access for 24 hours if retries exceeded again in 24 hours', async () => {
       await prisma.user.update({
         where: { id: TestUsers.PARTICIPANT_UNANSWERED.id },
@@ -743,6 +836,7 @@ describe('AuthController', () => {
       expect(user.retriesRemaining).toBe(10)
     })
   })
+
   describe('POST /auth/login/otp', () => {
     beforeEach(async () => {
       await prisma.oTPToken.create({
@@ -754,6 +848,7 @@ describe('AuthController', () => {
         },
       })
     })
+
     it('Should allow login if otp is valid and return id and role', async () => {
       const loginRequest: OTPLoginRequest = {
         otp_code: '1223',
@@ -802,6 +897,51 @@ describe('AuthController', () => {
       const loginResponse = await request(app).post('/auth/login/otp').send(loginRequest)
       expect(loginResponse.body.details.includes('locked')).toBe(true)
     })
+
+    it('should error with generic message if user logging into admin portal via otp', async () => {
+      const loginRequest: OTPLoginRequest = {
+        otp_code: '1223',
+        otp_token: 'abc123',
+      }
+      const loginResponse = await request(app)
+        .post('/auth/login/otp')
+        .set({ 'x-client-type': 'admin-client' })
+        .send(loginRequest)
+
+      expect(loginResponse.status).toBe(401)
+
+      const body = loginResponse.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    it('should error with generic message if admin logging into user portal via otp', async () => {
+      await prisma.oTPToken.create({
+        data: {
+          code: '1234',
+          expiresAt: new Date(new Date().getTime() + 1000 * 60),
+          id: 'abc124',
+          userId: TestUsers.STUDY_ADMIN.id,
+        },
+      })
+
+      const loginRequest: OTPLoginRequest = {
+        otp_code: '1234',
+        otp_token: 'abc124',
+      }
+      const loginResponse = await request(app)
+        .post('/auth/login/otp')
+        .set({ 'x-client-type': 'user-client' })
+        .send(loginRequest)
+
+      expect(loginResponse.status).toBe(401)
+
+      const body = loginResponse.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
   })
 
   describe('POST /auth/login/oidc', () => {
@@ -818,6 +958,7 @@ describe('AuthController', () => {
         ],
       })
     })
+
     it('Should allow oidc login and return id and role', async () => {
       fetchMock.mockGlobal().route('http://testurl/.well-known/openid-configuration', {
         token_endpoint: 'http://token',
@@ -881,7 +1022,7 @@ describe('AuthController', () => {
       expect(response.ok).toBeFalsy()
     })
 
-    it('Should enforce permissions', async () => {
+    it('should error with generic message if user logging into admin portal via oidc', async () => {
       fetchMock.removeRoutes()
       fetchMock.mockGlobal().route('http://testurl/.well-known/openid-configuration', {
         token_endpoint: 'http://token',
@@ -903,8 +1044,43 @@ describe('AuthController', () => {
         .set({ 'x-client-type': 'admin-client' })
         .send(loginRequest)
       expect(response.status).toBe(401)
+
+      const body = response.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
+    })
+
+    it('should error with generic message if admin logging into user portal via oidc', async () => {
+      fetchMock.removeRoutes()
+      fetchMock.mockGlobal().route('http://testurl/.well-known/openid-configuration', {
+        token_endpoint: 'http://token',
+        userinfo_endpoint: 'http://userinfo',
+      })
+      fetchMock.mockGlobal().route('http://token', { access_token: '123' })
+      fetchMock.mockGlobal().route('http://userinfo', {
+        email: TestUsers.STUDY_ADMIN.email,
+      })
+
+      const loginRequest: OIDCLoginRequest = {
+        code: '123',
+        provider: 'test',
+        redirect_uri: 'redirect',
+      }
+
+      const response = await request(app)
+        .post('/auth/login/oidc')
+        .set({ 'x-client-type': 'user-client' })
+        .send(loginRequest)
+      expect(response.status).toBe(401)
+
+      const body = response.body
+      expect(body.message).toBe('Invalid credentials')
+      expect(body.details).toBe(LOGIN_ERROR_MESSAGE)
+      expect(body.token).toBe(undefined)
     })
   })
+
   describe('GET /auth/tcs', () => {
     it('redirects to tcs', async () => {
       const response = await request(app).get('/auth/tcs')
