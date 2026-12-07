@@ -47,15 +47,6 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
-export class IncorrectPermissionsError extends Error {
-  details: unknown
-  constructor(details?: unknown) {
-    super('Incorrect Permissions')
-    this.name = 'IncorrectPermissionsError'
-    this.details = details
-  }
-}
-
 export class PasswordResetTokenInvalidError extends Error {
   message: string
   details: unknown
@@ -130,7 +121,6 @@ export function ErrorHandler(
     err instanceof TokenExpiredError ||
     err instanceof JsonWebTokenError ||
     err instanceof InvalidCredentialsError ||
-    err instanceof IncorrectPermissionsError ||
     err instanceof UnauthorizedError
   ) {
     const errorResponse: UnauthorizedErrorResponse = {

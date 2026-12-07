@@ -43,7 +43,6 @@ import type {
   ValidateErrorResponse,
 } from 'common/types/api/errors'
 import {
-  IncorrectPermissionsError,
   InvalidCredentialsError,
   NotFoundError,
   UnprocessableError,
@@ -57,6 +56,7 @@ import nodemailer from 'nodemailer'
 import { createMailerTransporter, fromAddress } from '../utils/mailer'
 import { genId, genIndId } from '../utils/genId'
 import { Prefill } from 'common/types/invite'
+import { LOGIN_ERROR_MESSAGE } from 'common/src/validation'
 
 @Route('auth')
 @Tags('Auth')
@@ -326,15 +326,15 @@ export class AuthController extends Controller {
     }
 
     if (!user) {
-      throw new IncorrectPermissionsError('This email is not registered with CTRL.')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     if (clientType === 'admin-client' && user.role === 'Participant') {
-      throw new IncorrectPermissionsError('User does not have admin privileges')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     if (clientType === 'user-client' && user.role !== 'Participant') {
-      throw new IncorrectPermissionsError('User is not a study participant')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     const token = await generateToken({ userId: user.id })
@@ -357,7 +357,7 @@ export class AuthController extends Controller {
     const user = await this.userRepo.findUnique({ where: { email: bodyRequest.email } })
 
     if (!user) {
-      throw new InvalidCredentialsError('User not found')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
@@ -372,12 +372,12 @@ export class AuthController extends Controller {
       throw new InvalidCredentialsError(`Retries exceeded, account locked for ${lockDuration}`)
     }
 
-    // Check client type and roles
+    // Check client type and roles (this provides a nice error in admin client)
     if (clientType === 'admin-client' && user.role == 'Participant') {
-      throw new IncorrectPermissionsError('User does not have admin privileges')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
     if (clientType === 'user-client' && user.role !== 'Participant') {
-      throw new IncorrectPermissionsError('User is not a participant')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     if (!(await verifyPassword(user.password, bodyRequest.password))) {
@@ -385,7 +385,7 @@ export class AuthController extends Controller {
         where: { id: user.id },
         data: { retriesRemaining: user.retriesRemaining - 1 },
       })
-      throw new InvalidCredentialsError('Invalid credentials provided')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
     let responseData: LoginResponse
 
@@ -476,10 +476,10 @@ export class AuthController extends Controller {
 
     // Check client type and roles
     if (clientType === 'admin-client' && user.role == 'Participant') {
-      throw new IncorrectPermissionsError('User does not have admin privileges')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
     if (clientType === 'user-client' && user.role !== 'Participant') {
-      throw new IncorrectPermissionsError('User is not a participant')
+      throw new InvalidCredentialsError(LOGIN_ERROR_MESSAGE)
     }
 
     const token = await generateToken({ userId: user.id })

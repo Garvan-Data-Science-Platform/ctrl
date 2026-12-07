@@ -1,5 +1,8 @@
 import { REGEX } from '../types/commonTypes'
 
+export const LOGIN_ERROR_MESSAGE = 'Login failed; Invalid email or password'
+export const AUTH_ERROR_MESSAGE = 'Unauthorised operation'
+
 export const VALIDATION_MESSAGES = {
   REQUIRED: 'This field is required',
   NAME_INVALID: 'Name contains invalid characters (only letters, spaces, hyphens allowed)',
