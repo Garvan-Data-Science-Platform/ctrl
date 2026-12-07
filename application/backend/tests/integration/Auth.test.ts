@@ -22,6 +22,7 @@ import * as nodemailer from 'nodemailer'
 jest.mock('../../src/config')
 import config from '../../src/config'
 import { OTPLoginRequest } from 'common/types/api/auth/login'
+import { AUTH_ERROR_MESSAGE } from 'common/src/validation'
 
 const mockNodeMailer = nodemailer as unknown as NodemailerMock
 
@@ -117,6 +118,7 @@ describe('Auth', () => {
     expect(protectedRouteResponse1.status).toEqual(401)
     expect(getAllOrganisationsBody1.message).toEqual('No token provided')
     expect(getAllOrganisationsBody1.organisations).toBe(undefined)
+    // TODO ADD Invalid Creds error body?
 
     // Register the participant
     const participantRequest: RegisterParticipantRequest = {
@@ -179,7 +181,7 @@ describe('Auth', () => {
       .send({ email: testParticipant.email, password: testParticipant.password })
 
     expect(participantLoginResponse.status).toBe(401) // Should not allow login
-    expect(participantLoginResponse.body.message).toBe('Incorrect Permissions')
+    expect(participantLoginResponse.body.message).toBe('Invalid credentials') // Generic error
   })
 
   it('should prevent an admin from accessing the participant portal', async () => {
@@ -198,7 +200,7 @@ describe('Auth', () => {
       .send({ email: testAdmin.email, password: testAdmin.password })
 
     expect(adminLoginResponse.status).toBe(401) // Should not allow login
-    expect(adminLoginResponse.body.message).toBe('Incorrect Permissions')
+    expect(adminLoginResponse.body.message).toBe('Invalid credentials')
   })
   it('Should enforce limited password retries', () => {})
 
@@ -219,5 +221,33 @@ describe('Auth', () => {
     const res2 = await request(app).post('/auth/login/otp').send(otpRequest)
     expect(res2.ok).toBe(true)
     expect(res2.body.token).toBeDefined()
+  })
+
+  it('should prevent an admin from accessing the participant routes', async () => {
+    const orgAdminToken = await generateToken({
+      userId: TestUsers.ORG_ADMIN.id,
+    })
+
+    const response = await request(app)
+      .get('/studies/1/survey-steps')
+      .set({ Authorization: `Bearer ${orgAdminToken}` })
+
+    expect(response.status).toBe(401) // Should login successfully
+    expect(response.body.message).toBe('Invalid credentials')
+    expect(response.body.details.message).toBe(AUTH_ERROR_MESSAGE)
+  })
+
+  it('should prevent an user from accessing the admin routes', async () => {
+    const orgAdminToken = await generateToken({
+      userId: TestUsers.PARTICIPANT_UNANSWERED.id,
+    })
+
+    const response = await request(app)
+      .get('/audit-logs')
+      .set({ Authorization: `Bearer ${orgAdminToken}` })
+
+    expect(response.status).toBe(401) // Should login successfully
+    expect(response.body.message).toBe('Invalid credentials')
+    expect(response.body.details.message).toBe(AUTH_ERROR_MESSAGE)
   })
 })
