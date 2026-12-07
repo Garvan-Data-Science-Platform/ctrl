@@ -117,6 +117,7 @@ describe('Auth', () => {
     expect(protectedRouteResponse1.status).toEqual(401)
     expect(getAllOrganisationsBody1.message).toEqual('No token provided')
     expect(getAllOrganisationsBody1.organisations).toBe(undefined)
+    // TODO ADD Invalid Creds error body?
 
     // Register the participant
     const participantRequest: RegisterParticipantRequest = {
@@ -179,7 +180,7 @@ describe('Auth', () => {
       .send({ email: testParticipant.email, password: testParticipant.password })
 
     expect(participantLoginResponse.status).toBe(401) // Should not allow login
-    expect(participantLoginResponse.body.message).toBe('Incorrect Permissions')
+    expect(participantLoginResponse.body.message).toBe('Invalid credentials') // Generic error
   })
 
   it('should prevent an admin from accessing the participant portal', async () => {
@@ -198,7 +199,7 @@ describe('Auth', () => {
       .send({ email: testAdmin.email, password: testAdmin.password })
 
     expect(adminLoginResponse.status).toBe(401) // Should not allow login
-    expect(adminLoginResponse.body.message).toBe('Incorrect Permissions')
+    expect(adminLoginResponse.body.message).toBe('Invalid credentials')
   })
   it('Should enforce limited password retries', () => {})
 
