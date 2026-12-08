@@ -27,33 +27,6 @@ jobs:
           path: ${{ env.SNYK_OUTPUT_FILE }}
       - name: Generate Snyk Report Summary
         if: always()
-        run: |
-          # Input file
-          input_file=${{ env.SNYK_OUTPUT_FILE }}
-
-          # Check if file exists
-          if [ ! -f "$input_file" ]; then
-            echo "File not found! Cannot generate SNYK report!"
-            exit 1
-          fi
-
-          {
-            # Print the title and table headers
-            echo "# Vulnerabilities Report"
-            echo ""
-            echo "| ID                            | Severity | CVSS Score | Package Name    |"
-            echo "|-------------------------------|----------|------------|-----------------|"
-
-            # Use jq to extract ID, Severity, CVSSScore, and Package name from vulnerabilities,
-            # then make sure the vulnerabilities are unique based on the ID
-            jq -r '
-              .[] | .vulnerabilities[] | 
-              select(.id != null) |    # Ensure ID exists
-              [.id, .severity, .cvssScore, .packageName] | 
-              @tsv
-            ' "$input_file" | awk '!seen[$1]++' | while IFS=$'\t' read -r id severity cvssScore packageName; do
-              printf "| %-30s | %-8s | %-10s | %-15s |\n" "$id" "$severity" "$cvssScore" "$packageName"
-            done
-          } >> $GITHUB_STEP_SUMMARY
+        run: bash .github/scripts/snyk-report.sh "${{ env.SNYK_OUTPUT_FILE }}" >> "$GITHUB_STEP_SUMMARY"
         env:
           GITHUB_ACTION_PATH: ${{ github.action_path }}

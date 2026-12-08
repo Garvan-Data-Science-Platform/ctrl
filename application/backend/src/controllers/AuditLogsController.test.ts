@@ -8,6 +8,7 @@ import {
   createOIDCProviderConfig,
   resetDB,
   seedAuditLogs,
+  waitForAuditLog,
 } from 'common/testing/TestHelpers'
 import { defaultAuditLogsPageSize } from 'common/src/config'
 import { generateToken } from '../authentication'
@@ -265,6 +266,7 @@ describe('AuditLogsController', () => {
           .set({ Authorization: `Bearer ${orgAdminToken}` })
           .send({ redcapToken: updatedRedcapToken } as UpdateStudyRequest)
         expect(patchResponse.status).toBe(204)
+        await waitForAuditLog({ resource: 'studies' })
 
         // Check Audit Logs
         const response = await request(app)
@@ -292,6 +294,7 @@ describe('AuditLogsController', () => {
           .set({ Authorization: `Bearer ${orgAdminToken}` })
           .send({ redcapToken: updatedRedcapToken } as UpdateStudyRequest)
         expect(patchResponse.status).toBe(204)
+        await waitForAuditLog({ resource: 'studies' })
 
         // Check Audit Logs
         const response = await request(app)
@@ -318,6 +321,7 @@ describe('AuditLogsController', () => {
           .set({ Authorization: `Bearer ${orgAdminToken}` })
           .send(registerRequest)
         expect(postResponse.status).toEqual(201)
+        await waitForAuditLog({ resource: 'auth/register' })
 
         const obscuredPassword = '\"password\":\"***\"' // eslint-disable-line no-useless-escape
         const safeEmail = '\"email\":\"johndoe@example.com\"' // eslint-disable-line no-useless-escape
@@ -341,6 +345,7 @@ describe('AuditLogsController', () => {
         }
         const loginResponse = await request(app).post('/auth/login/otp').send(loginRequest)
         expect(loginResponse.ok).toBe(true)
+        await waitForAuditLog({ resource: 'auth/login/otp' })
 
         const obscuredCode = '\"otp_code\":\"***\"' // eslint-disable-line no-useless-escape
         const obscuredToken = '\"otp_token\":\"***\"' // eslint-disable-line no-useless-escape
