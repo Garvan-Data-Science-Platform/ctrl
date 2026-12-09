@@ -262,7 +262,7 @@ describe('AuthController', () => {
         firstName: 'John',
         lastName: 'Doe',
         email: upperCaseEmail,
-        password: 'Password123',
+        password: testPassword,
         role: Role.Participant,
       }
 
