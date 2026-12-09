@@ -2,7 +2,8 @@ import prisma from '../../backend/src/PrismaClient'
 import { Prisma, AuditLogOperation } from '@prisma/client'
 import { SurveysController } from '../../backend/src/controllers/SurveysController'
 import logger from 'common/src/logger'
-import { PARTICIPANT_UNANSWERED_ID, seedTests } from './seed'
+import { seedTests } from './seed'
+import { TestUsers } from './constants'
 import { Prefill } from 'common/types/invite'
 import { createHash } from 'crypto'
 import { processLogoImage } from '../src/imageHelpers'
@@ -35,7 +36,7 @@ export async function publishNewVersion() {
 export async function partiallyCompleteSurvey() {
   const sc = new SurveysController()
   await sc.updateSurveyAnswers(
-    { user: { userId: PARTICIPANT_UNANSWERED_ID } },
+    { user: { userId: TestUsers.PARTICIPANT_UNANSWERED.id } },
     1, // StudyId
     { data: [], step: 0 },
   )
@@ -263,4 +264,15 @@ export async function seedAuditLogs(count: number) {
   await prisma.auditLog.createMany({
     data: logsToCreate,
   })
+}
+
+// Check audit log for a specific entry. Timeout if not found.
+export async function waitForAuditLog(where: Prisma.AuditLogWhereInput, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const log = await prisma.auditLog.findFirst({ where, orderBy: { id: 'desc' } })
+    if (log) return log
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  throw new Error(`Timed out waiting for audit log matching ${JSON.stringify(where)}`)
 }

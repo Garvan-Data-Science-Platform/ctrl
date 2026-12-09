@@ -1,14 +1,5 @@
 /// <reference types="cypress" />
 
-// LEAVING THESE HERE TEMPORARILY WHILE MIGRATING TO CONTSANTS FILE
-// TODO: REMOVE THIS AND POINT ALL FILES TO USE CONSTANTS FILE
-export enum UserType {
-  PARTICIPANT_COMPLETED = 'test3@example.com',
-  PARTICIPANT_UNANSWERED = 'test2@example.com',
-  ORG_ADMIN = 'admin@example.com',
-  STUDY_ADMIN = 'studyadmin@example.com',
-}
-
 // Shared Cypress commands
 
 // Import from the SHARED testing folder
@@ -42,8 +33,8 @@ Cypress.Commands.add('uploadCommonFile', (selector, fileName) => {
  */
 Cypress.Commands.add('loginAdminUI', () => {
   cy.visit(AppUrls.ADMIN_CLIENT)
-  cy.get('input[name="email"]').type(TestUsers.ADMIN.email)
-  cy.get('input[name="password"]').type(TestUsers.ADMIN.password)
+  cy.get('input[name="email"]').type(TestUsers.ORG_ADMIN.email)
+  cy.get('input[name="password"]').type(TestUsers.ORG_ADMIN.password)
   cy.get('button[type="submit"]').click()
   cy.url().should('include', '/surveys') // Wait for redirect after successful login
 })
@@ -81,7 +72,7 @@ Cypress.Commands.add('fillRegistrationForm', (data = {}) => {
     firstName: 'Test',
     lastName: 'User',
     email: data.email || 'newuser@example.com',
-    password: 'SecurePassword123!',
+    password: 'Supersecret123!',
     dob: '1990-01-01',
     addressLine: '123 Test Street',
     suburb: 'Testville',

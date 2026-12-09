@@ -4,7 +4,7 @@
 
   Dynamic Consent Management Platform
 
-  [![Build checks](https://github.com/Garvan-Data-Science-Platform/ctrl-next/actions/workflows/check.yml/badge.svg)](https://github.com/Garvan-Data-Science-Platform/ctrl-next/actions/workflows/check.yml)
+  [![Build checks](https://github.com/Garvan-Data-Science-Platform/ctrl/actions/workflows/check.yml/badge.svg)](https://github.com/Garvan-Data-Science-Platform/ctrl/actions/workflows/check.yml)
 
   <div>
     <a href="https://ctrldemo.dsp.garvan.org.au/login"><b>Participant Portal Demo</b></a>
@@ -26,12 +26,12 @@ CTRL, developed by [Garvan Institute of Medical Research](https://www.garvan.org
 **User Portal**
 URL: [http://ctrldemo.dsp.garvan.org.au/](http://ctrldemo.dsp.garvan.org.au/)
 Login: `user@example.com`
-Password: `Testpassword2`
+Password: `Supersecret123`
 
 **Admin Portal**
 URL: [http://admin.ctrldemo.dsp.garvan.org.au/](http://admin.ctrldemo.dsp.garvan.org.au/)
 Login: `admin@example.com`
-Password: `Testpassword1`
+Password: `Supersecret123`
 
 ## Features
 
@@ -46,6 +46,8 @@ Password: `Testpassword1`
 ## Installation
 
 ### Prod installation: Helm (CTRL Standalone)
+
+> For a full deployment walkthrough, see [Deploying CTRL](https://garvan-data-science-platform.github.io/ctrl-docs/docs/deploying-ctrl) in the docs site.
 
 We have created a helm chart for quick and easy installation of CTRL and its dependencies. If you have a kubernetes cluster and helm CLI installed, you can use this command to install the latest stable version of CTRL:
 
@@ -80,7 +82,7 @@ The use of `nvm` to manage node versions is highly recommended. Install `nvm` us
 
 Docker is required to run this project locally to containerise and manage the application's services, including the frontend clients (user-client, admin-client), backend API, and supporting services like PostgreSQL. Each main component has its own Dockerfile for building optimised images, and docker-compose.yml is used to orchestrate local environments, making it easy to spin up, test, and manage dependencies consistently across different setups.
 
-Then from the root of the `ctrl-next` repository run the following commands:
+Then from the root of the `ctrl` repository run the following commands:
 
 ```bash
 # Install the required node version, will do nothing if already installed.
@@ -92,24 +94,38 @@ nvm use
 # Enable corepack to use "yarn modern"
 corepack enable
 
-# Finally install all project dependencies
+# Install all project dependencies
 yarn install
 ```
 
-### Run the Database
+Install pre-commit by following <https://pre-commit.com/#installation>, then set up the git hooks in this repo:
+
+```bash
+pre-commit install
+```
+
+### Configure environment
 
 ```bash
 # Copy example env variables and fill out with correct values
 cp application/backend/.env.example application/backend/.env
 
-# Run db
+# Copy example config file
+cp application/backend/config/config.json5.template application/backend/config/config.json5
+```
+
+Open `application/backend/.env` and set `PRISMA_FIELD_ENCRYPTION_KEY` - generate one at <https://cloak.47ng.com/>
+
+### Run the Database
+
+```bash
+# For local development
 make db
+make seed       # runs migrations + seed data
 
-# Run migrations
-yarn prisma:migrate
-
-# Run migrations and seed database (Note: do not seed database in production)
-make seed
+# For production
+make db
+yarn prisma:migrate # migrations only
 ```
 
 > _**Note:** After starting the database you should run `make seed` to apply migrations and seed the database with initial data. This is required for development and testing. **Do not run `make seed` in production environments.**_
@@ -197,6 +213,6 @@ CTRL is also partially funded through [GUARDIANS](https://www.biocommons.org.au/
 
 ## Want to contribute?
 
-Have a look through existing [issues](https://github.com/Garvan-Data-Science-Platform/ctrl-next/issues) for anything that you could help with. If you'd like to request a feature or report a bug, please create a GitHub Issue using one of the templates provided.
+Have a look through existing [issues](https://github.com/Garvan-Data-Science-Platform/ctrl/issues) for anything that you could help with. If you'd like to request a feature or report a bug, please create a GitHub Issue using one of the templates provided.
 
-[See contribution guide &rarr;](https://github.com/Garvan-Data-Science-Platform/ctrl-next/blob/main/docs/CONTRIBUTING.md)
+[See contribution guide &rarr;](https://github.com/Garvan-Data-Science-Platform/ctrl/blob/main/docs/CONTRIBUTING.md)

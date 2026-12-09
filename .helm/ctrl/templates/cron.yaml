@@ -25,11 +25,11 @@ spec:
               - name: EXAMPLE_ORG_ADMIN_EMAIL
                 value: admin@example.com
               - name: EXAMPLE_ORG_ADMIN_PASSWORD
-                value: Testpassword1
+                value: Supersecret123
               - name: EXAMPLE_PARTICIPANT_EMAIL
                 value: user@example.com
               - name: EXAMPLE_PARTICIPANT_PASSWORD
-                value: Testpassword2
+                value: Supersecret123
               - name: POSTGRES_PASSWORD
                 valueFrom:
                   secretKeyRef:
@@ -40,6 +40,26 @@ spec:
                   secretKeyRef:
                     name: aeskey
                     key: aeskey
+              - name: EMAIL_HASH_SALT
+                valueFrom:
+                  secretKeyRef:
+                    name: hash-salts
+                    key: email-hash-salt
+              - name: FIRST_NAME_HASH_SALT
+                valueFrom:
+                  secretKeyRef:
+                    name: hash-salts
+                    key: first-name-hash-salt
+              - name: LAST_NAME_HASH_SALT
+                valueFrom:
+                  secretKeyRef:
+                    name: hash-salts
+                    key: last-name-hash-salt
+              - name: DOB_HASH_SALT
+                valueFrom:
+                  secretKeyRef:
+                    name: hash-salts
+                    key: dob-hash-salt
             command:
             - /bin/sh
             - -c
