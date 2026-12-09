@@ -126,7 +126,9 @@ describe('REDCap Participant Upload', () => {
 
       // force lowercase when edited manually
       cy.contains('example@').first().dblclick()
-      cy.get('[role="gridcell"] input:not([type="checkbox"])').clear().type('EXAMPLE@EXAMPLE.COM{enter}')
+      cy.get('[role="gridcell"] input:not([type="checkbox"])')
+        .clear()
+        .type('EXAMPLE@EXAMPLE.COM{enter}')
 
       cy.contains('example@').first().should('be.visible').realHover({ scrollBehavior: 'center' })
       cy.contains(DUPLICATE_ERROR).should('be.visible')

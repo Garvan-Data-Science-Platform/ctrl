@@ -477,7 +477,10 @@ export const ParticipantList = () => {
         }}
         rowHook={(row) => ({
           ...row,
-          'profile.email' : typeof row['profile.email'] === 'string'? row['profile.email'].trim().toLowerCase() : row['profile.email'],
+          'profile.email':
+            typeof row['profile.email'] === 'string'
+              ? row['profile.email'].trim().toLowerCase()
+              : row['profile.email'],
         })}
         onSubmit={(data: any) => {
           const recips = data.validData.map((row: any) => {
