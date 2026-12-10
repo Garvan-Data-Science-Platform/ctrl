@@ -223,6 +223,26 @@ describe('UsersController', () => {
         .send(newOrgAdmin)
       expect(res2.ok).toBe(false)
     })
+
+    it('should not create a new user with non-existant role', async () => {
+      const newUser = {
+        firstName: 'Jane',
+        lastName: 'Doe',
+        email: 'jane@example.com',
+        role: 'OperatorAdmin',
+      }
+
+      const response = await request(app)
+        .post('/users')
+        .set({ Authorization: `Bearer ${orgAdminToken}` })
+        .send(newUser)
+      expect(response.ok).toBe(false)
+      expect(response.status).toBe(422)
+
+      const createdUser = await prisma.user.findFirst({ where: { email: newUser.email } })
+
+      expect(createdUser?.email).toBe(undefined)
+    })
   })
 
   describe('PATCH /users/:id', () => {
