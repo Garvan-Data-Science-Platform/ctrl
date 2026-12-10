@@ -43,7 +43,6 @@ enum ParticipantType {
 }
 
 enum Role {
-  OperatorAdmin
   Participant
   OrganisationAdmin
   StudyAdmin
