@@ -69,7 +69,7 @@ export function expressAuthentication(
                   reject(new NotFoundError('Study not found'))
                   return
                 }
-              } else if (user.role == 'OperatorAdmin' || user.role == 'OrganisationAdmin') {
+              } else if (user.role == 'OrganisationAdmin') {
                 decoded['studies'] = (await prisma.study.findMany({ select: { id: true } })).map(
                   (val) => val.id,
                 )
