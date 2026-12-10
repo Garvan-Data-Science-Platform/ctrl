@@ -33,7 +33,6 @@ describe('Protected Routes', () => {
 
   const checkProtectedRoutes = async (route: Route): Promise<void> => {
     // Check Role Based Route Protection
-    const opAdminToken = await generateToken({ userId: TestUsers.OPERATOR_ADMIN.id })
     const orgAdminToken = await generateToken({ userId: TestUsers.ORG_ADMIN.id })
     const participantToken = await generateToken({ userId: TestUsers.PARTICIPANT_UNANSWERED.id })
 
@@ -41,9 +40,7 @@ describe('Protected Routes', () => {
 
     for (const role in Role) {
       let headers = {}
-      if (role == Role.OperatorAdmin) {
-        headers = authHeaders(opAdminToken)
-      } else if (role == Role.Participant) {
+      if (role == Role.Participant) {
         headers = authHeaders(participantToken)
       } else if (role == Role.OrganisationAdmin) {
         headers = authHeaders(orgAdminToken)
@@ -80,11 +77,6 @@ describe('Protected Routes', () => {
       method: HttpMethod.PATCH,
       url: '/users/1',
       rolesWhitelisted: [Role.OrganisationAdmin],
-    },
-    {
-      method: HttpMethod.PATCH,
-      url: '/users/1/role',
-      rolesWhitelisted: [Role.OperatorAdmin],
     },
     {
       method: HttpMethod.DELETE,

@@ -2,11 +2,6 @@
 
 // Test user credentials (for seed data and tests)
 export const TestUsers = {
-  OPERATOR_ADMIN: {
-    email: 'operatoradmin@example.com',
-    password: 'Loginforadmin1',
-    id: 96,
-  },
   ORG_ADMIN: {
     email: 'admin@example.com',
     password: 'Loginforadmin1',
@@ -31,6 +26,8 @@ export const TestUsers = {
     email: 'g2@example.com',
     password: 'Loginforuser12',
     id: 102,
+    firstName: 'Second',
+    lastName: 'Guardian',
   },
   DEPENDENT: {
     id: 100,

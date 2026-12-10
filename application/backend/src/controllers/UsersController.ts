@@ -25,7 +25,6 @@ import type {
   CreateUserRequest,
   CreateUserResponse,
   UpdateUserRequest,
-  UpdateUserRoleRequest,
   GeneratePasswordResetLinkRequest,
   ResetPasswordRequest,
 } from 'common/types/api/users'
@@ -90,7 +89,7 @@ export class UsersController extends Controller {
   @Response<UnauthorizedErrorResponse>('401', 'Unauthorized')
   public async getAllAdminUsers(): Promise<GetAllUsersResponse> {
     const users: UserResponse[] = await this.userRepo.findMany({
-      where: { role: { in: ['OperatorAdmin', 'OrganisationAdmin', 'StudyAdmin'] } },
+      where: { role: { in: ['OrganisationAdmin', 'StudyAdmin'] } },
       include: { adminOfStudies: { select: { id: true, name: true } } },
       orderBy: { id: 'asc' },
       omit: { password: true, emailHash: true },
@@ -118,7 +117,7 @@ export class UsersController extends Controller {
       return { data: [] }
     }
     const users: UserResponse[] = await this.userRepo.findMany({
-      where: { role: { in: ['OperatorAdmin', 'OrganisationAdmin', 'StudyAdmin'] }, deleted: true },
+      where: { role: { in: ['OrganisationAdmin', 'StudyAdmin'] }, deleted: true },
       omit: { password: true, emailHash: true },
     })
     const responseData = { data: users }
@@ -319,34 +318,6 @@ export class UsersController extends Controller {
       return
     } catch (err) {
       const errorMessage: string = `User with ID: ${userId} not found`
-      logger.error({ errorMessage, err })
-      throw new NotFoundError(errorMessage)
-    }
-  }
-
-  /**
-   * Update a users role.
-   *
-   * @summary Update a Users Role
-   */
-  @Patch('/{userID}/role')
-  @Security('jwt', ['OperatorAdmin'])
-  @Response<NotFoundErrorResponse>('404', 'Not Found')
-  @Response<UnauthorizedErrorResponse>('401', 'Unauthorized')
-  public async updateUserRole(
-    @Path() userID: number,
-    @Body() bodyRequest: UpdateUserRoleRequest,
-  ): Promise<void> {
-    try {
-      await this.userRepo.update({
-        where: { id: userID },
-        data: {
-          role: bodyRequest.newRole,
-        },
-      })
-      return
-    } catch (err) {
-      const errorMessage: string = `User with ID: ${userID} not found`
       logger.error({ errorMessage, err })
       throw new NotFoundError(errorMessage)
     }

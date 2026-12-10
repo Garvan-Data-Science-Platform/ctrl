@@ -7,7 +7,6 @@ import type { RegisterRequest } from 'common/types/api/auth'
 import {
   GetAllUsersResponse,
   GetUserByIdResponse,
-  UpdateUserRoleRequest,
   ResetPasswordRequest,
 } from 'common/types/api/users'
 import { Role } from '@prisma/client'
@@ -21,12 +20,10 @@ const api = new Api()
 const app = api.app
 
 describe('UsersController', () => {
-  let opAdminToken: string
   let orgAdminToken: string
   let studyAdminToken: string
 
   beforeAll(async () => {
-    opAdminToken = await generateToken({ userId: TestUsers.OPERATOR_ADMIN.id })
     orgAdminToken = await generateToken({ userId: TestUsers.ORG_ADMIN.id })
     studyAdminToken = await generateToken({ userId: TestUsers.STUDY_ADMIN.id })
 
@@ -51,7 +48,7 @@ describe('UsersController', () => {
 
       const body: GetAllUsersResponse = response.body
       expect(body).toHaveProperty('data')
-      expect(body.data).toHaveLength(8)
+      expect(body.data).toHaveLength(7)
     })
 
     it('should return a 500 error if a database error occurs', async () => {
@@ -99,9 +96,11 @@ describe('UsersController', () => {
       expect(response.status).toBe(200)
 
       const body: GetAllUsersResponse = response.body
-      expect(body.data).toHaveLength(4)
+      expect(body.data).toHaveLength(3)
       body.data.map((user) => {
-        expect(user.role).not.toEqual('Participant')
+        expect(user.role).not.toContain('Participant')
+        // Check for deprecated role
+        expect(user.role).not.toContain('OperatorAdmin')
       })
     })
 
@@ -185,7 +184,7 @@ describe('UsersController', () => {
         firstName: 'Jane',
         lastName: 'Doe',
         email: 'jane@example.com',
-        role: Role.OperatorAdmin,
+        role: Role.StudyAdmin,
       }
 
       // Create a new user
@@ -223,6 +222,26 @@ describe('UsersController', () => {
         .set({ Authorization: `Bearer ${studyAdminToken}` })
         .send(newOrgAdmin)
       expect(res2.ok).toBe(false)
+    })
+
+    it('should not create a new user with non-existant role', async () => {
+      const newUser = {
+        firstName: 'Jane',
+        lastName: 'Doe',
+        email: 'jane@example.com',
+        role: 'OperatorAdmin',
+      }
+
+      const response = await request(app)
+        .post('/users')
+        .set({ Authorization: `Bearer ${orgAdminToken}` })
+        .send(newUser)
+      expect(response.ok).toBe(false)
+      expect(response.status).toBe(422)
+
+      const createdUser = await prisma.user.findFirst({ where: { email: newUser.email } })
+
+      expect(createdUser?.email).toBe(undefined)
     })
   })
 
@@ -287,7 +306,7 @@ describe('UsersController', () => {
 
       expect(response.status).toBe(422)
       expect(response.body.details['bodyRequest.role'].message).not.toMatch(
-        /should be one of the following; \['OperatorAdmin'\]/,
+        /should be one of the following; \['StudyAdmin'\]/,
       )
     })
 
@@ -425,71 +444,6 @@ describe('UsersController', () => {
       expect(response.status).toBe(404)
 
       expect(response.body.message).toBe(`User with ID: ${userId} not found`)
-    })
-  })
-
-  describe('PATCH /users/:id/role', () => {
-    it('should update a users role to the role provided', async () => {
-      const userID: number = TestUsers.PARTICIPANT_UNANSWERED.id
-
-      // Check user role
-      const existingUser = await prisma.user.findFirst({ where: { id: userID } })
-
-      expect(existingUser?.role).toBe(Role.Participant)
-
-      // Change user role
-      const newRole: Role = Role.OperatorAdmin
-      const newRoleRequest: UpdateUserRoleRequest = { newRole }
-
-      await request(app)
-        .patch(`/users/${userID}/role`)
-        .send(newRoleRequest)
-        .set({ Authorization: `Bearer ${opAdminToken}` })
-
-      // Check user role
-      const updatedUser = await prisma.user.findFirst({ where: { id: userID } })
-
-      expect(updatedUser?.role).toBe(newRole)
-    })
-
-    it('should return a Validation Error and keep the same role if the provided role is invalid', async () => {
-      const userID: number = TestUsers.PARTICIPANT_UNANSWERED.id
-
-      // Check user role
-      const existingUser = await prisma.user.findFirst({ where: { id: userID } })
-
-      const currentRole: Role | undefined = existingUser?.role
-
-      expect(currentRole).toBe(Role.Participant)
-
-      // Change user role to something invalid
-      const newInvalidRole: string = 'InvalidRole'
-
-      const updateUserRoleResponse = await request(app)
-        .patch(`/users/${userID}/role`)
-        .send({ newRole: newInvalidRole })
-        .set({ Authorization: `Bearer ${opAdminToken}` })
-
-      expect(updateUserRoleResponse.status).toBe(422)
-
-      // Check user role hasn't changed
-      const updatedUser = await prisma.user.findFirst({ where: { id: userID } })
-
-      expect(updatedUser?.role).toBe(currentRole)
-    })
-
-    it('should return an error for a non-existent user', async () => {
-      const userID: number = 999
-      const newRole: Role = Role.OperatorAdmin
-
-      const response = await request(app)
-        .patch(`/users/${userID}/role`)
-        .send({ newRole })
-        .set({ Authorization: `Bearer ${opAdminToken}` })
-
-      expect(response.status).toBe(404)
-
-      expect(response.body.message).toBe(`User with ID: ${userID} not found`)
     })
   })
 
@@ -673,7 +627,7 @@ describe('UsersController', () => {
       expect(res1.body.data).toHaveLength(0)
       await prisma.user.delete({
         where: {
-          id: TestUsers.OPERATOR_ADMIN.id,
+          id: TestUsers.STUDY_ADMIN.id,
         },
       })
       const res2 = await request(app)
@@ -681,7 +635,7 @@ describe('UsersController', () => {
         .set({ Authorization: `Bearer ${orgAdminToken}` })
       expect(res2.ok).toBe(true)
       expect(res2.body.data).toHaveLength(1)
-      expect(res2.body.data[0].id).toBe(TestUsers.OPERATOR_ADMIN.id)
+      expect(res2.body.data[0].id).toBe(TestUsers.STUDY_ADMIN.id)
     })
 
     it('should not return deleted admin password', async () => {
@@ -692,7 +646,7 @@ describe('UsersController', () => {
       expect(res1.body.data).toHaveLength(0)
       await prisma.user.delete({
         where: {
-          id: TestUsers.OPERATOR_ADMIN.id,
+          id: TestUsers.STUDY_ADMIN.id,
         },
       })
       const res2 = await request(app)
@@ -711,7 +665,7 @@ describe('UsersController', () => {
       expect(res1.body.data).toHaveLength(0)
       await prisma.user.delete({
         where: {
-          id: TestUsers.OPERATOR_ADMIN.id,
+          id: TestUsers.STUDY_ADMIN.id,
         },
       })
       const res2 = await request(app)
@@ -726,7 +680,7 @@ describe('UsersController', () => {
   describe('PATCH /users/{userId}/restore', () => {
     it('Fails if user is not deleted', async () => {
       const res = await request(app)
-        .patch(`/users/${TestUsers.OPERATOR_ADMIN.id}/restore`)
+        .patch(`/users/${TestUsers.STUDY_ADMIN.id}/restore`)
         .set({ Authorization: `Bearer ${orgAdminToken}` })
 
       expect(res.ok).toBe(false)
@@ -735,19 +689,19 @@ describe('UsersController', () => {
     it('Restores a deleted user', async () => {
       await prisma.user.delete({
         where: {
-          id: TestUsers.OPERATOR_ADMIN.id,
+          id: TestUsers.STUDY_ADMIN.id,
         },
       })
 
       const res = await request(app)
-        .patch(`/users/${TestUsers.OPERATOR_ADMIN.id}/restore`)
+        .patch(`/users/${TestUsers.STUDY_ADMIN.id}/restore`)
         .set({ Authorization: `Bearer ${orgAdminToken}` })
 
       expect(res.ok).toBe(true)
 
       const user = await prisma.user.findFirst({
         where: {
-          id: TestUsers.OPERATOR_ADMIN.id,
+          id: TestUsers.STUDY_ADMIN.id,
         },
       })
       expect(user).not.toBeNull()

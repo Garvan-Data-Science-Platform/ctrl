@@ -8,7 +8,6 @@ import React from 'react'
 
 export const roleMap: { [r in GetUserByIdResponse['data']['role']]: string } = {
   OrganisationAdmin: 'Organisation Admin',
-  OperatorAdmin: 'Operator Admin',
   Participant: 'Participant',
   StudyAdmin: 'Study Admin',
 }

@@ -247,7 +247,6 @@
       "Role": {
         "type": "string",
         "enum": [
-          "OperatorAdmin",
           "Participant",
           "OrganisationAdmin",
           "StudyAdmin"
@@ -311,21 +310,6 @@
           "lastName": "Doe",
           "email": "john.doe@email.com",
           "role": "User"
-        }
-      },
-      "UpdateUserRoleRequest": {
-        "properties": {
-          "newRole": {
-            "$ref": "#/components/schemas/Role"
-          }
-        },
-        "required": [
-          "newRole"
-        ],
-        "type": "object",
-        "additionalProperties": false,
-        "example": {
-          "newRole": "OperatorAdmin"
         }
       },
       "GeneratePasswordResetLinkRequest": {
@@ -2844,7 +2828,6 @@
         "bearerFormat": "JWT",
         "scopes": {
           "Participant": "Access to participant level resources",
-          "OperatorAdmin": "Access to operator admin level resources",
           "OrganisationAdmin": "Access to organisation admin level resources"
         }
       }
@@ -3457,79 +3440,6 @@
             }
           }
         ]
-      }
-    },
-    "/users/{userID}/role": {
-      "patch": {
-        "operationId": "UpdateUserRole",
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InternalErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "description": "Update a users role.",
-        "summary": "Update a Users Role",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "jwt": [
-              "OperatorAdmin"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userID",
-            "required": true,
-            "schema": {
-              "format": "double",
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRoleRequest"
-              }
-            }
-          }
-        }
       }
     },
     "/users/password/generate-reset-link": {
