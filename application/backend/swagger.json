@@ -247,7 +247,6 @@
       "Role": {
         "type": "string",
         "enum": [
-          "OperatorAdmin",
           "Participant",
           "OrganisationAdmin",
           "StudyAdmin"
@@ -2903,7 +2902,6 @@
         "bearerFormat": "JWT",
         "scopes": {
           "Participant": "Access to participant level resources",
-          "OperatorAdmin": "Access to operator admin level resources",
           "OrganisationAdmin": "Access to organisation admin level resources"
         }
       }
