@@ -138,8 +138,8 @@ export async function seedTests(prisma: PrismaClient) {
     data: {
       id: TestUsers.GUARDIAN_2.id,
       email: TestUsers.GUARDIAN_2.email,
-      firstName: 'Second',
-      lastName: 'Guardian',
+      firstName: TestUsers.GUARDIAN_2.firstName,
+      lastName: TestUsers.GUARDIAN_2.lastName,
       password: hashPassword(TestUsers.GUARDIAN_2.password),
       role: Role.Participant,
     },

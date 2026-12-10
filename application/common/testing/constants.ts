@@ -26,6 +26,8 @@ export const TestUsers = {
     email: 'g2@example.com',
     password: 'Loginforuser12',
     id: 102,
+    firstName: 'Second',
+    lastName: 'Guardian',
   },
   DEPENDENT: {
     id: 100,
