@@ -60,18 +60,6 @@ export async function seedTests(prisma: PrismaClient) {
     },
   })
 
-  // OperatorAdminUser
-  await prisma.user.create({
-    data: {
-      id: TestUsers.OPERATOR_ADMIN.id,
-      email: TestUsers.OPERATOR_ADMIN.email,
-      firstName: 'Operator',
-      lastName: 'Admin',
-      password: hashPassword(TestUsers.OPERATOR_ADMIN.password),
-      role: Role.OperatorAdmin,
-    },
-  })
-
   //OrganisationAdminUser
   await prisma.user.create({
     data: {
