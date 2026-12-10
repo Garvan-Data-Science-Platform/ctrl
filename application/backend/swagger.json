@@ -313,21 +313,6 @@
           "role": "User"
         }
       },
-      "UpdateUserRoleRequest": {
-        "properties": {
-          "newRole": {
-            "$ref": "#/components/schemas/Role"
-          }
-        },
-        "required": [
-          "newRole"
-        ],
-        "type": "object",
-        "additionalProperties": false,
-        "example": {
-          "newRole": "OperatorAdmin"
-        }
-      },
       "GeneratePasswordResetLinkRequest": {
         "properties": {
           "email": {
@@ -3531,79 +3516,6 @@
             }
           }
         ]
-      }
-    },
-    "/users/{userID}/role": {
-      "patch": {
-        "operationId": "UpdateUserRole",
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InternalErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "description": "Update a users role.",
-        "summary": "Update a Users Role",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "jwt": [
-              "OperatorAdmin"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "in": "path",
-            "name": "userID",
-            "required": true,
-            "schema": {
-              "format": "double",
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRoleRequest"
-              }
-            }
-          }
-        }
       }
     },
     "/users/password/generate-reset-link": {
