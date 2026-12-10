@@ -225,7 +225,7 @@ export async function seedAuditLogs(count: number) {
 
   const getRandom = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]
 
-  const testSeedIdArray = [96, 97, 99, 102, 105, 106] // Array from application/common/testing/seed.ts
+  const testSeedIdArray = [97, 99, 102, 105, 106] // Array from application/common/testing/constants.ts
   const resources = [
     'studies/surveys/publish',
     'studies/surveys',
