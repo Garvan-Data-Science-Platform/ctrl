@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { axiosInstance } from '@refinedev/simple-rest'
 import { useEffect, useState } from 'react'
+import { loginFailureMessage, providerErrorMessage } from '@common/src/oidcLoginErrors'
 
 export const Callback = () => {
   const { params } = useParsed()
@@ -16,7 +17,14 @@ export const Callback = () => {
   useEffect(() => {
     //Promise needed to fix annoying bug caused by React StrictMode (dev only)
     if (!handleCallbackPromise) {
-      const { code, state } = params!
+      const { code, state, error: providerError } = params!
+      // The provider sends an error instead of a code when the login didn't complete
+      if (!code) {
+        setErrorMessage(
+          providerErrorMessage(typeof providerError === 'string' ? providerError : null),
+        )
+        return
+      }
       const redirectUri = `${window.location.href.split('/login').at(0)}/login/callback`
       handleCallbackPromise = axiosInstance
         .post(import.meta.env.VITE_BACKEND_URL + '/auth/login/oidc', {
@@ -33,7 +41,7 @@ export const Callback = () => {
           })
         })
         .catch((error) => {
-          setErrorMessage(error.response.data.details)
+          setErrorMessage(loginFailureMessage(error.response?.data?.details))
         })
     }
   }, [])

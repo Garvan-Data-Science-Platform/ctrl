@@ -1,9 +1,53 @@
 import React, { useState } from 'react'
-import { defaultAuditLogsPageSize } from '@common/src/config'
+import { defaultAuditLogsPageSize, REFEDS_MFA_PHR } from '@common/src/config'
 import { Box, Button, Chip, Collapse, Typography } from '@mui/material'
 import { DataGrid, type GridColDef } from '@mui/x-data-grid'
 import { DateField, List, useDataGrid } from '@refinedev/mui'
 import { AUDIT_LOG_SORTABLE_FIELDS } from '@common/types/api/audit-logs/getAuditLogs'
+import type { OIDCAuditMeta } from '@common/types/oidc'
+import { mfaUnknownReason } from '@common/src/mfaUnknownReason'
+
+const isOIDCAuditMeta = (value: unknown): value is OIDCAuditMeta =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { provider?: unknown }).provider === 'string'
+
+// Provider, institution and MFA result of an OIDC login. Unknown rather than "no MFA", because CTRL
+// can't tell skipped MFA from MFA that wasn't reported.
+const OIDCLoginDetails = ({ oidc }: { oidc: OIDCAuditMeta }) => {
+  const reason = mfaUnknownReason(oidc)
+  return (
+    <Box
+      sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
+      data-cy="oidc-login-details"
+    >
+      <Chip label={oidc.provider} size="small" variant="outlined" />
+      {oidc.claims?.idp_name && <Typography variant="body2">{oidc.claims.idp_name}</Typography>}
+      {oidc.mfaSignal ? (
+        <Chip label="MFA signal" size="small" color="success" data-cy="mfa-signal" />
+      ) : (
+        <Chip label="MFA unknown" size="small" color="warning" data-cy="mfa-unknown" />
+      )}
+      {oidc.claims?.acr === REFEDS_MFA_PHR && (
+        <Chip
+          label="Phishing-resistant"
+          size="small"
+          color="success"
+          variant="outlined"
+          data-cy="phishing-resistant"
+        />
+      )}
+      {oidc.blockedWithoutMfaSignal && (
+        <Chip label="Login blocked" size="small" color="error" data-cy="login-blocked" />
+      )}
+      {reason && (
+        <Typography variant="caption" color="text.secondary" data-cy="mfa-unknown-reason">
+          {reason}
+        </Typography>
+      )}
+    </Box>
+  )
+}
 
 const ExpandableJsonCell = ({ value }: { value: any }) => {
   const [expanded, setExpanded] = useState(false)
@@ -110,22 +154,25 @@ export const AuditLogList = () => {
           if (!value || !value.method) return '-'
 
           return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Chip
-                label={value.method}
-                size="small"
-                color={
-                  value.method === 'DELETE'
-                    ? 'error'
-                    : value.method === 'POST'
-                      ? 'success'
-                      : 'default'
-                }
-                sx={{ fontWeight: 'bold', fontSize: '0.7rem' }}
-              />
-              <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                {value.url}
-              </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, py: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Chip
+                  label={value.method}
+                  size="small"
+                  color={
+                    value.method === 'DELETE'
+                      ? 'error'
+                      : value.method === 'POST'
+                        ? 'success'
+                        : 'default'
+                  }
+                  sx={{ fontWeight: 'bold', fontSize: '0.7rem' }}
+                />
+                <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                  {value.url}
+                </Typography>
+              </Box>
+              {isOIDCAuditMeta(value.oidc) && <OIDCLoginDetails oidc={value.oidc} />}
             </Box>
           )
         },

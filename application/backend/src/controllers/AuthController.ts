@@ -50,13 +50,16 @@ import {
 } from '../middlewares/ErrorHandler'
 import { ParticipantType } from 'common/types/api/users/ParticipantProfile'
 import { createDefaultAnswers } from '../utils/answers'
-import { auditLog } from '../middlewares/AuditLog'
+import { auditLog, getAuditDetails } from '../middlewares/AuditLog'
 import config from '../config'
 import { randomInt } from 'node:crypto'
 import { SendMailOptions } from 'nodemailer'
 import { createMailerTransporter, fromAddress } from '../utils/mailer'
 import { genId, genIndId } from '../utils/genId'
 import { Prefill } from 'common/types/invite'
+import { auditIdToken, MFA_NOT_CONFIRMED_MESSAGE } from '../utils/oidcAudit'
+import type { OIDCAuditMeta } from 'common/types/oidc'
+import { baseOIDCScopes } from 'common/src/config'
 
 @Route('auth')
 @Tags('Auth')
@@ -128,6 +131,7 @@ export class AuthController extends Controller {
         displayInAdminPortal: val.displayInAdminPortal,
         displayInUserPortal: val.displayInUserPortal,
         authorizeUrlParams: val.authorizeUrlParams,
+        scope: [...baseOIDCScopes, ...(val.additionalScopes ?? [])].join(' '),
       })),
       disableAdminPasswordLogin: config.disableAdminPasswordLogin || false,
     }
@@ -279,6 +283,7 @@ export class AuthController extends Controller {
   @Response<UnauthorizedErrorResponse>('401', 'Unauthorized')
   public async loginOIDC(
     @Body() bodyRequest: OIDCLoginRequest,
+    @Request() request: express.Request,
     @Header('x-client-type') clientType?: string,
   ): Promise<LoginSuccessResponse> {
     if (!config.oidc) {
@@ -290,6 +295,12 @@ export class AuthController extends Controller {
     if (!oidc) {
       throw new Error('OIDC Provider not found')
     }
+
+    // Filled in as the login goes, so a failed login still records what it got. mfaSignal stays
+    // false unless a valid ID token shows MFA.
+    const audit = getAuditDetails(request)
+    const oidcAudit: OIDCAuditMeta = { provider: oidc.name, mfaSignal: false }
+    audit.meta = { oidc: oidcAudit }
 
     const { clientId, clientSecret, providerUrl } = oidc
 
@@ -306,14 +317,24 @@ export class AuthController extends Controller {
     try {
       const oidc_data = await fetch(`${providerUrl}/.well-known/openid-configuration`)
 
-      const { token_endpoint, userinfo_endpoint } = await oidc_data.json()
+      const { issuer, token_endpoint, userinfo_endpoint } = await oidc_data.json()
 
       const token_res = await fetch(token_endpoint, {
         body,
         method: 'POST',
       })
 
-      const { access_token } = await token_res.json()
+      const { access_token, id_token } = await token_res.json()
+
+      const idTokenAudit = auditIdToken(
+        id_token,
+        { issuer, clientId, nowSeconds: Math.floor(Date.now() / 1000) },
+        oidc.additionalMfaSignalValues,
+      )
+      Object.assign(oidcAudit, idTokenAudit)
+      if ('claimsError' in idTokenAudit) {
+        logger.warn(`OIDC login via ${oidc.name} has no usable claims: ${idTokenAudit.claimsError}`)
+      }
 
       const userinfo_res = await fetch(userinfo_endpoint, {
         body: new URLSearchParams({ access_token }),
@@ -324,6 +345,15 @@ export class AuthController extends Controller {
       user = await this.userRepo.findFirst({ where: { email } })
     } catch {
       throw new Error('Error authenticating with OIDC')
+    }
+
+    // Recorded before the checks below, so a refused login still shows who it was
+    audit.userId = user?.id
+
+    // Checked before the not-registered and role checks, so every login without MFA gets the same reply
+    if (oidc.requireMfaSignal && !oidcAudit.mfaSignal) {
+      oidcAudit.blockedWithoutMfaSignal = true
+      throw new IncorrectPermissionsError(MFA_NOT_CONFIRMED_MESSAGE)
     }
 
     if (!user) {
@@ -352,6 +382,7 @@ export class AuthController extends Controller {
   @Response<UnauthorizedErrorResponse>('401', 'Unauthorized')
   public async login(
     @Body() bodyRequest: LoginRequest,
+    @Request() request: express.Request,
     @Header('x-client-type') clientType?: string,
   ): Promise<LoginResponse> {
     // Check if user exists and password matches
@@ -360,6 +391,8 @@ export class AuthController extends Controller {
     if (!user) {
       throw new InvalidCredentialsError('User not found')
     }
+    // Set before the checks below so failed attempts on an account are recorded against it too
+    getAuditDetails(request).userId = user.id
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new InvalidCredentialsError(
@@ -439,6 +472,7 @@ export class AuthController extends Controller {
   @Response<UnauthorizedErrorResponse>('401', 'Unauthorized')
   public async loginOtp(
     @Body() bodyRequest: OTPLoginRequest,
+    @Request() request: express.Request,
     @Header('x-client-type') clientType?: string,
   ): Promise<LoginSuccessResponse> {
     const otp = await prisma.oTPToken.findUnique({
@@ -450,6 +484,7 @@ export class AuthController extends Controller {
     }
 
     const user = await this.userRepo.findFirstOrThrow({ where: { id: otp.userId } })
+    getAuditDetails(request).userId = user.id
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new InvalidCredentialsError(

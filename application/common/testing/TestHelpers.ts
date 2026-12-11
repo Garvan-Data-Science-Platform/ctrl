@@ -3,8 +3,10 @@ import { Prisma, AuditLogOperation } from '@prisma/client'
 import { SurveysController } from '../../backend/src/controllers/SurveysController'
 import logger from 'common/src/logger'
 import { seedTests } from './seed'
-import { TestUsers } from './constants'
+import { TestOIDC, TestUsers } from './constants'
 import { Prefill } from 'common/types/invite'
+import type { OIDCAuditMeta } from 'common/types/oidc'
+import type { OIDCProviderConfig } from '../../backend/src/config'
 import { createHash } from 'crypto'
 import { processLogoImage } from '../src/imageHelpers'
 import fs from 'fs'
@@ -275,4 +277,99 @@ export async function waitForAuditLog(where: Prisma.AuditLogWhereInput, timeoutM
     await new Promise((r) => setTimeout(r, 20))
   }
   throw new Error(`Timed out waiting for audit log matching ${JSON.stringify(where)}`)
+}
+
+// OIDC login rows for the audit page tests: one with the MFA signal, one with phishing-resistant
+// MFA, and one per kind of unknown result (unrecognised acr, rejected token, blocked with a custom
+// claim not sent, malformed acr)
+export async function seedOIDCLoginAuditLogs() {
+  const { ACR, CUSTOM_MFA_CLAIM, INSTITUTIONS, PROVIDER } = TestOIDC
+  const oidcLogin = (oidc: OIDCAuditMeta, success = true): Prisma.AuditLogCreateManyInput => ({
+    resource: 'auth/login/oidc',
+    operation: AuditLogOperation.CREATE,
+    success,
+    timestamp: new Date(),
+    userId: TestUsers.ORG_ADMIN.id,
+    meta: { resourceId: '', url: '/auth/login/oidc', method: 'POST', oidc },
+  })
+
+  await prisma.auditLog.createMany({
+    data: [
+      oidcLogin({
+        provider: PROVIDER.name,
+        claims: { acr: ACR.REFEDS_MFA, ...INSTITUTIONS.WITH_MFA },
+        mfaSignal: true,
+      }),
+      oidcLogin({
+        provider: PROVIDER.name,
+        claims: { acr: ACR.REFEDS_MFA_PHR, ...INSTITUTIONS.PHISHING_RESISTANT },
+        mfaSignal: true,
+      }),
+      oidcLogin({
+        provider: PROVIDER.name,
+        claims: { acr: ACR.PASSWORD_ONLY, ...INSTITUTIONS.WITHOUT_MFA },
+        mfaSignal: false,
+      }),
+      oidcLogin({
+        provider: PROVIDER.name,
+        claimsError: 'ID token audience does not include this client',
+        mfaSignal: false,
+      }),
+      oidcLogin(
+        {
+          provider: PROVIDER.name,
+          claims: {},
+          customMfaClaims: { [CUSTOM_MFA_CLAIM]: 'not-sent' },
+          mfaSignal: false,
+          blockedWithoutMfaSignal: true,
+        },
+        false,
+      ),
+      oidcLogin({
+        provider: PROVIDER.name,
+        claims: {},
+        malformedClaims: ['acr'],
+        mfaSignal: false,
+      }),
+    ],
+  })
+}
+
+// An OIDC provider entry as it appears in the config, for tests that replace config.oidc
+export function createOIDCProviderConfig(
+  overrides: Partial<OIDCProviderConfig> = {},
+): OIDCProviderConfig {
+  return {
+    ...TestOIDC.PROVIDER,
+    clientSecret: 'testsecret',
+    icon: 'https://example.org/icon.png',
+    displayInAdminPortal: true,
+    displayInUserPortal: true,
+    authorizeUrlParams: '',
+    requireMfaSignal: false,
+    ...overrides,
+  }
+}
+
+// A JWT with a valid header and payloadText as its payload. CTRL doesn't check the signature of
+// the ID token (it comes straight from the token endpoint), so a placeholder is enough.
+export function createJwt(payloadText: string) {
+  const encode = (text: string) => Buffer.from(text).toString('base64url')
+  return [
+    encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })),
+    encode(payloadText),
+    'signature',
+  ].join('.')
+}
+
+// An ID token from the test provider, valid for 5 minutes unless claims overrides it
+export function createIdToken(claims: Record<string, unknown> = {}) {
+  return createJwt(
+    JSON.stringify({
+      iss: TestOIDC.PROVIDER.providerUrl,
+      aud: TestOIDC.PROVIDER.clientId,
+      exp: Math.floor(Date.now() / 1000) + 300,
+      ...claims,
+    }),
+  )
 }
