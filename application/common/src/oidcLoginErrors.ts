@@ -8,6 +8,10 @@ const PROVIDER_ERROR_MESSAGES = new Map([
     'unmet_authentication_requirements',
     "The provider couldn't complete the multi-factor authentication (MFA) this login asked for.",
   ],
+  [
+    'invalid_scope',
+    "The provider didn't accept the scopes CTRL asked for. An administrator needs to check the provider settings.",
+  ],
 ])
 
 // Shown when the provider sends the browser back with an error instead of a code

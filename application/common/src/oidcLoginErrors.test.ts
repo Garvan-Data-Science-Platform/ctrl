@@ -9,6 +9,10 @@ describe('providerErrorMessage()', () => {
       'unmet_authentication_requirements',
       "The provider couldn't complete the multi-factor authentication (MFA) this login asked for.",
     ],
+    [
+      'invalid_scope',
+      "The provider didn't accept the scopes CTRL asked for. An administrator needs to check the provider settings.",
+    ],
   ])('Explains %s', (error, message) => {
     expect(providerErrorMessage(error)).toBe(message)
   })
