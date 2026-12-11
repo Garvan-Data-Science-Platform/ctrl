@@ -118,7 +118,12 @@ export default function Login() {
                             ':hover': { backgroundColor: 'rgb(245,245,245)' },
                           }}
                         >
-                          <img style={{ objectFit: 'contain' }} height="60" src={val.icon} />
+                          <img
+                            style={{ objectFit: 'contain' }}
+                            height="60"
+                            src={val.icon}
+                            data-cy="oidc-img"
+                          />
                         </Card>
                       )
                     })}
