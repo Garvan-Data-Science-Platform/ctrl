@@ -57,7 +57,7 @@ import { SendMailOptions } from 'nodemailer'
 import { createMailerTransporter, fromAddress } from '../utils/mailer'
 import { genId, genIndId } from '../utils/genId'
 import { Prefill } from 'common/types/invite'
-import { hasMFASignal, readIdTokenClaims } from '../utils/oidcAudit'
+import { auditIdToken, MFA_NOT_CONFIRMED_MESSAGE } from '../utils/oidcAudit'
 import type { OIDCAuditMeta } from 'common/types/oidc'
 import { baseOIDCScopes } from 'common/src/config'
 
@@ -295,9 +295,10 @@ export class AuthController extends Controller {
       throw new Error('OIDC Provider not found')
     }
 
-    // Filled in as the login goes, so a failed login still records what was learnt
+    // Filled in as the login goes, so a failed login still records what it got. mfaSignal stays
+    // false unless a valid ID token shows MFA.
     const audit = getAuditDetails(request)
-    const oidcAudit: OIDCAuditMeta = { provider: oidc.name }
+    const oidcAudit: OIDCAuditMeta = { provider: oidc.name, mfaSignal: false }
     audit.meta = { oidc: oidcAudit }
 
     const { clientId, clientSecret, providerUrl } = oidc
@@ -324,26 +325,14 @@ export class AuthController extends Controller {
 
       const { access_token, id_token } = await token_res.json()
 
-      const idTokenResult = readIdTokenClaims(id_token, {
-        issuer,
-        clientId,
-        nowSeconds: Math.floor(Date.now() / 1000),
-      })
-      let claims
-      if ('claims' in idTokenResult) {
-        claims = idTokenResult.claims
-        if (oidc.auditLogClaims !== false) {
-          oidcAudit.claims = claims
-        }
-      } else {
-        oidcAudit.claimsError = idTokenResult.claimsError
-        logger.warn(
-          `OIDC login via ${oidc.name} has no readable claims: ${idTokenResult.claimsError}`,
-        )
-      }
-      // Without readable claims there is nothing to judge, and claimsError already says why
-      if (oidc.auditLogMfaWarning && claims) {
-        oidcAudit.mfaSignal = hasMFASignal(claims, oidc.auditLogMfaWarning)
+      const idTokenAudit = auditIdToken(
+        id_token,
+        { issuer, clientId, nowSeconds: Math.floor(Date.now() / 1000) },
+        oidc.additionalMfaSignalValues,
+      )
+      Object.assign(oidcAudit, idTokenAudit)
+      if ('claimsError' in idTokenAudit) {
+        logger.warn(`OIDC login via ${oidc.name} has no usable claims: ${idTokenAudit.claimsError}`)
       }
 
       const userinfo_res = await fetch(userinfo_endpoint, {
@@ -357,10 +346,18 @@ export class AuthController extends Controller {
       throw new Error('Error authenticating with OIDC')
     }
 
+    // Recorded before the checks below, so a refused login still shows who it was
+    audit.userId = user?.id
+
+    // Checked before the not-registered and role checks, so every login without MFA gets the same reply
+    if (oidc.requireMfaSignal && !oidcAudit.mfaSignal) {
+      oidcAudit.blockedWithoutMfaSignal = true
+      throw new IncorrectPermissionsError(MFA_NOT_CONFIRMED_MESSAGE)
+    }
+
     if (!user) {
       throw new IncorrectPermissionsError('This email is not registered with CTRL.')
     }
-    audit.userId = user.id
 
     if (clientType === 'admin-client' && user.role === 'Participant') {
       throw new IncorrectPermissionsError('User does not have admin privileges')

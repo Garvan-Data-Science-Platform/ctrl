@@ -1,20 +1,43 @@
 import * as jwt from 'jsonwebtoken'
-import type { OIDCAuditClaims } from 'common/types/oidc'
+import { REFEDS_MFA, REFEDS_MFA_PHR } from 'common/src/config'
+import type { CustomMfaClaimStatus, OIDCAuditClaims, OIDCAuditMeta } from 'common/types/oidc'
 import type { OIDCProviderConfig } from '../config'
 
-type MFASignalValues = NonNullable<OIDCProviderConfig['auditLogMfaWarning']>
+type MfaSignalValues = NonNullable<OIDCProviderConfig['additionalMfaSignalValues']>
+type MfaValue = string | number | boolean
 
+// REFEDS MFA profile in acr (general and phishing-resistant), RFC 8176 mfa in amr
+const BUILT_IN_MFA_SIGNAL_VALUES: { acr: readonly string[]; amr: readonly string[] } = {
+  acr: [REFEDS_MFA, REFEDS_MFA_PHR],
+  amr: ['mfa'],
+}
+
+// Shown when requireMfaSignal refuses a login
+export const MFA_NOT_CONFIRMED_MESSAGE =
+  "This login needs multi-factor authentication (MFA), and CTRL couldn't confirm it from your sign-in."
+
+// What the audit log keeps from an ID token
+export type IdTokenAudit =
+  | { claimsError: string }
+  | (Required<Pick<OIDCAuditMeta, 'claims' | 'mfaSignal'>> &
+      Pick<OIDCAuditMeta, 'malformedClaims' | 'customMfaClaims'>)
+
+// Postgres can't store \u0000 or a lone surrogate in jsonb, and a failed insert loses the audit row
+const isString = (value: unknown): value is string =>
+  typeof value === 'string' && value.isWellFormed() && !value.includes('\u0000')
+const isNumber = (value: unknown): value is number => typeof value === 'number'
 const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
+  Array.isArray(value) && value.every(isString)
+const isMfaValue = (value: unknown): value is MfaValue =>
+  ['string', 'number', 'boolean'].includes(typeof value)
 
-// The token comes straight from the token endpoint, so OIDC Core 3.1.3.7 lets TLS stand in for the
-// signature check. Returns a reason instead of throwing, so a bad token can't fail the login.
-export function readIdTokenClaims(
+// No signature check: the token comes straight from the token endpoint over TLS (OIDC Core 3.1.3.7)
+function decodeIdToken(
   idToken: unknown,
   expected: { issuer: string; clientId: string; nowSeconds: number },
-): { claims: OIDCAuditClaims } | { claimsError: string } {
+): { payload: Record<string, unknown> } | { claimsError: string } {
   if (typeof idToken !== 'string' || idToken === '') {
-    return { claimsError: 'no ID token in the token response' }
+    return { claimsError: 'No ID token in the token response' }
   }
 
   let decoded: unknown
@@ -41,22 +64,76 @@ export function readIdTokenClaims(
     return { claimsError: 'ID token azp does not match this client' }
   }
 
-  if (typeof payload.exp !== 'number' || payload.exp <= expected.nowSeconds) {
+  if (typeof payload.exp !== 'number') {
+    return { claimsError: 'ID token has no expiry' }
+  }
+  if (payload.exp <= expected.nowSeconds) {
     return { claimsError: 'ID token has expired' }
   }
 
-  const claims: OIDCAuditClaims = {}
-  if (typeof payload.acr === 'string') claims.acr = payload.acr
-  if (isStringArray(payload.amr)) claims.amr = payload.amr
-  if (typeof payload.auth_time === 'number') claims.auth_time = payload.auth_time
-  if (typeof payload.idp === 'string') claims.idp = payload.idp
-  if (typeof payload.idp_name === 'string') claims.idp_name = payload.idp_name
-  return { claims }
+  return { payload }
 }
 
-export function hasMFASignal(claims: OIDCAuditClaims, mfaValues: MFASignalValues): boolean {
-  const { acr, amr = [] } = claims
-  const acrMatches = acr !== undefined && (mfaValues.acrValues ?? []).includes(acr)
-  const amrMatches = amr.some((method) => (mfaValues.amrValues ?? []).includes(method))
-  return acrMatches || amrMatches
+// Keeps the allowlisted claims. A wrong type is dropped and listed, null counts as not sent.
+function pickClaims(payload: Record<string, unknown>) {
+  const claims: OIDCAuditClaims = {}
+  const malformedClaims: (keyof OIDCAuditClaims)[] = []
+  const pick = <K extends keyof OIDCAuditClaims>(
+    key: K,
+    isValid: (value: unknown) => value is NonNullable<OIDCAuditClaims[K]>,
+  ) => {
+    const value = payload[key]
+    if (value === undefined || value === null) return
+    if (isValid(value)) claims[key] = value
+    else malformedClaims.push(key)
+  }
+  pick('acr', isString)
+  pick('amr', isStringArray)
+  pick('auth_time', isNumber)
+  pick('idp', isString)
+  pick('idp_name', isString)
+  return { claims, malformedClaims }
+}
+
+// A list matches on any element. Objects can't be compared, so they're malformed.
+function customMfaClaimStatus(value: unknown, accepted: readonly MfaValue[]): CustomMfaClaimStatus {
+  if (value === undefined || value === null) return 'not-sent'
+  const values = Array.isArray(value) ? value : [value]
+  if (!values.every(isMfaValue)) return 'malformed'
+  return values.some((item) => accepted.includes(item)) ? 'matched' : 'not-matched'
+}
+
+// Never throws and never returns a custom claim's value. A bad token fails the login only under
+// requireMfaSignal.
+export function auditIdToken(
+  idToken: unknown,
+  expected: { issuer: string; clientId: string; nowSeconds: number },
+  additionalValues: MfaSignalValues = {},
+): IdTokenAudit {
+  const decoded = decodeIdToken(idToken, expected)
+  if ('claimsError' in decoded) return decoded
+  const { payload } = decoded
+  const { claims, malformedClaims } = pickClaims(payload)
+
+  const { acr: extraAcr = [], amr: extraAmr = [], customClaims = {} } = additionalValues
+  const acrValues = [...BUILT_IN_MFA_SIGNAL_VALUES.acr, ...extraAcr]
+  const amrValues = [...BUILT_IN_MFA_SIGNAL_VALUES.amr, ...extraAmr]
+  const acrMatches = claims.acr !== undefined && acrValues.includes(claims.acr)
+  const amrMatches = (claims.amr ?? []).some((method) => amrValues.includes(method))
+
+  // Own properties only, so a claim named like toString reads as not sent
+  const customMfaClaims: Record<string, CustomMfaClaimStatus> = Object.fromEntries(
+    Object.entries(customClaims).map(([claim, accepted]) => [
+      claim,
+      customMfaClaimStatus(Object.hasOwn(payload, claim) ? payload[claim] : undefined, accepted),
+    ]),
+  )
+  const customMatches = Object.values(customMfaClaims).includes('matched')
+
+  return {
+    claims,
+    mfaSignal: acrMatches || amrMatches || customMatches,
+    ...(malformedClaims.length > 0 ? { malformedClaims } : {}),
+    ...(Object.keys(customMfaClaims).length > 0 ? { customMfaClaims } : {}),
+  }
 }

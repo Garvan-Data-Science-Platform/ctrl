@@ -94,10 +94,21 @@ export const TestOIDC = {
     providerUrl: 'http://testurl',
     clientId: 'testid',
   },
+  // A second provider configured alongside PROVIDER, never logged in through
+  OTHER_PROVIDER: {
+    name: 'other',
+    providerUrl: 'http://otherurl',
+    clientId: 'otherid',
+  },
+  // A custom MFA claim, like one an Auth0 Action adds
+  CUSTOM_MFA_CLAIM: 'https://example.org/mfa',
   ACR: {
     REFEDS_MFA: 'https://refeds.org/profile/mfa',
+    REFEDS_MFA_PHR: 'https://refeds.org/profile/mfa/phr',
     REFEDS_SFA: 'https://refeds.org/profile/sfa',
     PASSWORD_ONLY: 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
+    // An MFA value an identity provider might use instead of the REFEDS one
+    CUSTOM_MFA: 'https://idp.example.edu/mfa',
   },
   INSTITUTIONS: {
     WITH_MFA: {
@@ -107,6 +118,10 @@ export const TestOIDC = {
     WITHOUT_MFA: {
       idp: 'https://idp.another.edu/idp/shibboleth',
       idp_name: 'Another University',
+    },
+    PHISHING_RESISTANT: {
+      idp: 'https://idp.third.edu/idp/shibboleth',
+      idp_name: 'Third University',
     },
   },
 }

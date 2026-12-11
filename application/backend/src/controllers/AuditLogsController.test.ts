@@ -22,6 +22,7 @@ import type {
   RegisterRequest,
 } from 'common/types/api/auth'
 import fetchMock from 'fetch-mock'
+import { MFA_NOT_CONFIRMED_MESSAGE } from '../utils/oidcAudit'
 jest.mock('../config')
 import config from '../config'
 const api = new Api()
@@ -54,6 +55,7 @@ describe('AuditLogsController', () => {
   describe('GET /audit-logs', () => {
     // The newest audit log row, checked to be for the request the test just made
     const latestAuditLog = async (resource: string) => {
+      await waitForAuditLog({ resource })
       const response = await request(app)
         .get('/audit-logs?sortBy=id&sortDirection=desc')
         .set({ Authorization: `Bearer ${orgAdminToken}` })
@@ -363,28 +365,36 @@ describe('AuditLogsController', () => {
     })
 
     describe('OIDC logins', () => {
-      const { ACR, INSTITUTIONS, PROVIDER } = TestOIDC
+      const { ACR, CUSTOM_MFA_CLAIM, INSTITUTIONS, OTHER_PROVIDER, PROVIDER } = TestOIDC
       const loginRequest: OIDCLoginRequest = {
         code: '123',
         provider: PROVIDER.name,
         redirect_uri: 'redirect',
       }
-      const mfaWarning = { auditLogMfaWarning: { acrValues: [ACR.REFEDS_MFA] } }
-
-      // Logs in through a mocked provider. The token response carries `idToken` when given, and
-      // userinfo returns `email`.
+      // Logs in through a mocked provider. Discovery fails when discoveryFails is set, the token
+      // response carries idToken when given, and userinfo returns email. otherProviders are configured
+      // but never logged in through.
       const loginViaOIDC = ({
         providerConfig = {},
+        otherProviders = [],
+        issuer = PROVIDER.providerUrl,
+        discoveryFails = false,
         idToken,
         email = TestUsers.ORG_ADMIN.email,
         clientType,
       }: {
         providerConfig?: Parameters<typeof createOIDCProviderConfig>[0]
+        otherProviders?: ReturnType<typeof createOIDCProviderConfig>[]
+        issuer?: string
+        discoveryFails?: boolean
         idToken?: string
         email?: string
         clientType?: string
       }) => {
-        jest.replaceProperty(config, 'oidc', [createOIDCProviderConfig(providerConfig)])
+        jest.replaceProperty(config, 'oidc', [
+          createOIDCProviderConfig(providerConfig),
+          ...otherProviders,
+        ])
         const tokenResponse =
           idToken === undefined
             ? { access_token: '123' }
@@ -392,11 +402,16 @@ describe('AuditLogsController', () => {
         fetchMock.removeRoutes()
         fetchMock
           .mockGlobal()
-          .route(`${PROVIDER.providerUrl}/.well-known/openid-configuration`, {
-            issuer: PROVIDER.providerUrl,
-            token_endpoint: 'http://token',
-            userinfo_endpoint: 'http://userinfo',
-          })
+          .route(
+            `${PROVIDER.providerUrl}/.well-known/openid-configuration`,
+            discoveryFails
+              ? { status: 502, body: 'Bad Gateway' }
+              : {
+                  issuer,
+                  token_endpoint: 'http://token',
+                  userinfo_endpoint: 'http://userinfo',
+                },
+          )
           .route('http://token', tokenResponse)
           .route('http://userinfo', { email })
 
@@ -412,10 +427,7 @@ describe('AuditLogsController', () => {
 
       it('should record the provider, user, institution and MFA signal', async () => {
         const claims = { acr: ACR.REFEDS_MFA, auth_time: 1800000000, ...INSTITUTIONS.WITH_MFA }
-        const loginResponse = await loginViaOIDC({
-          providerConfig: mfaWarning,
-          idToken: createIdToken(claims),
-        })
+        const loginResponse = await loginViaOIDC({ idToken: createIdToken(claims) })
         expect(loginResponse.status).toBe(200)
 
         const auditLog = await latestAuditLog('auth/login/oidc')
@@ -428,14 +440,14 @@ describe('AuditLogsController', () => {
         })
       })
 
-      it('should flag a login without the MFA signal and still log the user in', async () => {
+      it('should record an unknown MFA result and still log the user in when no MFA value arrives', async () => {
         const loginResponse = await loginViaOIDC({
-          providerConfig: mfaWarning,
           idToken: createIdToken({ acr: ACR.PASSWORD_ONLY }),
         })
         expect(loginResponse.status).toBe(200)
 
         const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.success).toBe(true)
         expect(auditLog.meta).toHaveProperty('oidc', {
           provider: PROVIDER.name,
           claims: { acr: ACR.PASSWORD_ONLY },
@@ -443,51 +455,116 @@ describe('AuditLogsController', () => {
         })
       })
 
-      it('should record claims without an MFA result when the provider has no MFA warning', async () => {
-        const loginResponse = await loginViaOIDC({ idToken: createIdToken({ amr: ['mfa'] }) })
-        expect(loginResponse.status).toBe(200)
-
-        const auditLog = await latestAuditLog('auth/login/oidc')
-        expect(auditLog.meta).toHaveProperty('oidc', {
-          provider: PROVIDER.name,
-          claims: { amr: ['mfa'] },
-        })
-      })
-
-      it('should leave the claims out when the provider turns them off', async () => {
+      it.each([
+        ["the provider's own acr", ACR.CUSTOM_MFA],
+        ['the built-in REFEDS acr', ACR.REFEDS_MFA],
+      ])('should count %s when the provider adds MFA values', async (_case, acr) => {
         const loginResponse = await loginViaOIDC({
-          providerConfig: { ...mfaWarning, auditLogClaims: false },
-          idToken: createIdToken({ acr: ACR.REFEDS_MFA, ...INSTITUTIONS.WITH_MFA }),
+          providerConfig: { additionalMfaSignalValues: { acr: [ACR.CUSTOM_MFA] } },
+          idToken: createIdToken({ acr }),
         })
-        expect(loginResponse.status).toBe(200)
-
-        const auditLog = await latestAuditLog('auth/login/oidc')
-        expect(auditLog.userId).toBe(TestUsers.ORG_ADMIN.id)
-        expect(auditLog.meta).toHaveProperty('oidc', { provider: PROVIDER.name, mfaSignal: true })
-      })
-
-      it('should record why there are no claims, and no MFA result, when the ID token is missing', async () => {
-        const loginResponse = await loginViaOIDC({ providerConfig: mfaWarning })
         expect(loginResponse.status).toBe(200)
 
         const auditLog = await latestAuditLog('auth/login/oidc')
         expect(auditLog.meta).toHaveProperty('oidc', {
           provider: PROVIDER.name,
-          claimsError: 'no ID token in the token response',
+          claims: { acr },
+          mfaSignal: true,
+        })
+      })
+
+      it("should not count another provider's MFA values", async () => {
+        const loginResponse = await loginViaOIDC({
+          otherProviders: [
+            createOIDCProviderConfig({
+              ...OTHER_PROVIDER,
+              additionalMfaSignalValues: { acr: [ACR.CUSTOM_MFA] },
+            }),
+          ],
+          idToken: createIdToken({ acr: ACR.CUSTOM_MFA }),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: { acr: ACR.CUSTOM_MFA },
+          mfaSignal: false,
+        })
+      })
+
+      it('should record a matching custom MFA claim without its value', async () => {
+        const loginResponse = await loginViaOIDC({
+          providerConfig: {
+            additionalMfaSignalValues: { customClaims: { [CUSTOM_MFA_CLAIM]: [true] } },
+          },
+          idToken: createIdToken({ [CUSTOM_MFA_CLAIM]: true }),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: {},
+          customMfaClaims: { [CUSTOM_MFA_CLAIM]: 'matched' },
+          mfaSignal: true,
+        })
+      })
+
+      it('should still log the user in when a custom MFA claim is not sent', async () => {
+        const loginResponse = await loginViaOIDC({
+          providerConfig: {
+            additionalMfaSignalValues: { customClaims: { [CUSTOM_MFA_CLAIM]: [true] } },
+          },
+          idToken: createIdToken(),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: {},
+          customMfaClaims: { [CUSTOM_MFA_CLAIM]: 'not-sent' },
+          mfaSignal: false,
+        })
+      })
+
+      it('should record an acr with the wrong type and still log the user in', async () => {
+        const loginResponse = await loginViaOIDC({
+          idToken: createIdToken({ acr: [ACR.REFEDS_MFA] }),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: {},
+          malformedClaims: ['acr'],
+          mfaSignal: false,
+        })
+      })
+
+      it('should record why there are no claims when the ID token is missing', async () => {
+        const loginResponse = await loginViaOIDC({})
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claimsError: 'No ID token in the token response',
+          mfaSignal: false,
         })
       })
 
       it('should still log the user in when the ID token cannot be read', async () => {
-        const loginResponse = await loginViaOIDC({
-          providerConfig: mfaWarning,
-          idToken: createJwt('not json'),
-        })
+        const loginResponse = await loginViaOIDC({ idToken: createJwt('not json') })
         expect(loginResponse.status).toBe(200)
 
         const auditLog = await latestAuditLog('auth/login/oidc')
         expect(auditLog.meta).toHaveProperty('oidc', {
           provider: PROVIDER.name,
           claimsError: 'ID token is not a valid JWT',
+          mfaSignal: false,
         })
       })
 
@@ -501,6 +578,56 @@ describe('AuditLogsController', () => {
         expect(auditLog.meta).toHaveProperty('oidc', {
           provider: PROVIDER.name,
           claimsError: 'ID token audience does not include this client',
+          mfaSignal: false,
+        })
+      })
+
+      // Auth0's issuer ends in a slash. The token is checked against discovery, not providerUrl.
+      it('should read the claims when the discovered issuer has a trailing slash', async () => {
+        const issuer = `${PROVIDER.providerUrl}/`
+        const loginResponse = await loginViaOIDC({
+          issuer,
+          idToken: createIdToken({ iss: issuer, acr: ACR.REFEDS_MFA }),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: { acr: ACR.REFEDS_MFA },
+          mfaSignal: true,
+        })
+      })
+
+      // Postgres rejects both in jsonb, which would lose the row
+      it.each([
+        ['a NUL character', `${ACR.REFEDS_MFA}\u0000`],
+        ['a lone surrogate', `${ACR.REFEDS_MFA}\ud800`],
+      ])('should still save the row when the acr contains %s', async (_case, acr) => {
+        const loginResponse = await loginViaOIDC({ idToken: createIdToken({ acr }) })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claims: {},
+          malformedClaims: ['acr'],
+          mfaSignal: false,
+        })
+      })
+
+      it('should record an expired ID token and still log the user in', async () => {
+        const loginResponse = await loginViaOIDC({
+          idToken: createIdToken({ exp: Math.floor(Date.now() / 1000) - 60 }),
+        })
+        expect(loginResponse.status).toBe(200)
+
+        const auditLog = await latestAuditLog('auth/login/oidc')
+        expect(auditLog.success).toBe(true)
+        expect(auditLog.meta).toHaveProperty('oidc', {
+          provider: PROVIDER.name,
+          claimsError: 'ID token has expired',
+          mfaSignal: false,
         })
       })
 
@@ -517,6 +644,7 @@ describe('AuditLogsController', () => {
         expect(auditLog.meta).toHaveProperty('oidc', {
           provider: PROVIDER.name,
           claims: { acr: ACR.REFEDS_MFA },
+          mfaSignal: true,
         })
       })
 
@@ -548,7 +676,7 @@ describe('AuditLogsController', () => {
           resourceId: '',
           url: '/auth/login/oidc',
           method: 'POST',
-          oidc: { provider: PROVIDER.name, claims: {} },
+          oidc: { provider: PROVIDER.name, claims: {}, mfaSignal: false },
         })
       })
 
@@ -559,6 +687,163 @@ describe('AuditLogsController', () => {
         const auditLog = await latestAuditLog('auth/login/oidc')
         expect(auditLog.requestBody).toContain('"code":"***"')
         expect(auditLog.requestBody).toContain(`"provider":"${PROVIDER.name}"`)
+      })
+
+      describe('when the provider requires the MFA signal', () => {
+        const providerConfig = { requireMfaSignal: true }
+
+        it('should refuse a login without the MFA signal and record who it was', async () => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createIdToken({ acr: ACR.PASSWORD_ONLY }),
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe(MFA_NOT_CONFIRMED_MESSAGE)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(false)
+          expect(auditLog.userId).toBe(TestUsers.ORG_ADMIN.id)
+          expect(auditLog.meta).toHaveProperty('oidc', {
+            provider: PROVIDER.name,
+            claims: { acr: ACR.PASSWORD_ONLY },
+            mfaSignal: false,
+            blockedWithoutMfaSignal: true,
+          })
+        })
+
+        it('should refuse a login whose ID token cannot be read', async () => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createJwt('not json'),
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe(MFA_NOT_CONFIRMED_MESSAGE)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.meta).toHaveProperty('oidc', {
+            provider: PROVIDER.name,
+            claimsError: 'ID token is not a valid JWT',
+            mfaSignal: false,
+            blockedWithoutMfaSignal: true,
+          })
+        })
+
+        it('should refuse an unregistered email without the MFA signal with the same message', async () => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createIdToken(),
+            email: TestUsers.UNREGISTERED.email,
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe(MFA_NOT_CONFIRMED_MESSAGE)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.userId).toBeNull()
+          expect(auditLog.meta).toHaveProperty('oidc.blockedWithoutMfaSignal', true)
+        })
+
+        it.each([
+          ['the REFEDS MFA acr', ACR.REFEDS_MFA],
+          ['the REFEDS phishing-resistant MFA acr', ACR.REFEDS_MFA_PHR],
+        ])('should let a login with %s through', async (_case, acr) => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createIdToken({ acr }),
+          })
+          expect(loginResponse.status).toBe(200)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(true)
+          expect(auditLog.meta).toHaveProperty('oidc', {
+            provider: PROVIDER.name,
+            claims: { acr },
+            mfaSignal: true,
+          })
+        })
+
+        it.each([
+          ["the provider's own acr", { acr: ACR.CUSTOM_MFA }],
+          ['the built-in REFEDS acr', { acr: ACR.REFEDS_MFA }],
+          ['a matching custom claim', { [CUSTOM_MFA_CLAIM]: true }],
+        ])('should let a login with %s through', async (_case, claims) => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig: {
+              ...providerConfig,
+              additionalMfaSignalValues: {
+                acr: [ACR.CUSTOM_MFA],
+                customClaims: { [CUSTOM_MFA_CLAIM]: [true] },
+              },
+            },
+            idToken: createIdToken(claims),
+          })
+          expect(loginResponse.status).toBe(200)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(true)
+          expect(auditLog.meta).toHaveProperty('oidc.mfaSignal', true)
+        })
+
+        it.each([
+          ['a custom MFA claim that was not sent', {}],
+          ['an acr with the wrong type', { acr: [ACR.REFEDS_MFA] }],
+        ])('should refuse a login with %s', async (_case, claims) => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig: {
+              ...providerConfig,
+              additionalMfaSignalValues: { customClaims: { [CUSTOM_MFA_CLAIM]: [true] } },
+            },
+            idToken: createIdToken(claims),
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe(MFA_NOT_CONFIRMED_MESSAGE)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(false)
+          expect(auditLog.meta).toHaveProperty('oidc.blockedWithoutMfaSignal', true)
+        })
+
+        it('should still refuse an unregistered email that has the MFA signal', async () => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createIdToken({ acr: ACR.REFEDS_MFA }),
+            email: TestUsers.UNREGISTERED.email,
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe('This email is not registered with CTRL.')
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(false)
+          expect(auditLog.meta).toHaveProperty('oidc.mfaSignal', true)
+          expect(auditLog.meta).not.toHaveProperty('oidc.blockedWithoutMfaSignal')
+        })
+
+        it('should still refuse a participant on the admin portal that has the MFA signal', async () => {
+          const loginResponse = await loginViaOIDC({
+            providerConfig,
+            idToken: createIdToken({ acr: ACR.REFEDS_MFA }),
+            email: TestUsers.PARTICIPANT_UNANSWERED.email,
+            clientType: 'admin-client',
+          })
+          expect(loginResponse.status).toBe(401)
+          expect(loginResponse.body.details).toBe('User does not have admin privileges')
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(false)
+          expect(auditLog.meta).toHaveProperty('oidc.mfaSignal', true)
+          expect(auditLog.meta).not.toHaveProperty('oidc.blockedWithoutMfaSignal')
+        })
+
+        it('should not mark a login as blocked when it fails before the ID token is read', async () => {
+          const loginResponse = await loginViaOIDC({ providerConfig, discoveryFails: true })
+          expect(loginResponse.status).toBe(500)
+
+          const auditLog = await latestAuditLog('auth/login/oidc')
+          expect(auditLog.success).toBe(false)
+          expect(auditLog.meta).toHaveProperty('oidc', {
+            provider: PROVIDER.name,
+            mfaSignal: false,
+          })
+        })
       })
     })
 
@@ -591,6 +876,28 @@ describe('AuditLogsController', () => {
           .set({ 'x-client-type': 'admin-client' })
           .send(loginRequest)
         expect(loginResponse.status).toBe(401)
+
+        const auditLog = await latestAuditLog('auth/login')
+        expect(auditLog.success).toBe(false)
+        expect(auditLog.userId).toBe(TestUsers.ORG_ADMIN.id)
+      })
+
+      it('should record the user of a login to a locked account', async () => {
+        await prisma.user.update({
+          where: { id: TestUsers.ORG_ADMIN.id },
+          data: { lockedUntil: new Date(Date.now() + 60 * 60 * 1000) },
+        })
+        const loginRequest: LoginRequest = {
+          email: TestUsers.ORG_ADMIN.email,
+          password: TestUsers.ORG_ADMIN.password,
+        }
+
+        const loginResponse = await request(app)
+          .post('/auth/login')
+          .set({ 'x-client-type': 'admin-client' })
+          .send(loginRequest)
+        expect(loginResponse.status).toBe(401)
+        expect(loginResponse.body.details).toContain('Account locked until')
 
         const auditLog = await latestAuditLog('auth/login')
         expect(auditLog.success).toBe(false)

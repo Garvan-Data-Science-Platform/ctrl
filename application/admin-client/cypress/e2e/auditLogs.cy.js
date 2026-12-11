@@ -29,25 +29,62 @@ describe('Audit Logs', () => {
 
     cy.contains('[data-cy="oidc-login-details"]', INSTITUTIONS.WITH_MFA.idp_name)
       .should('contain.text', PROVIDER.name)
-      .find('[data-cy="mfa-signal"]')
-      .should('contain.text', 'MFA signal')
+      .within(() => {
+        cy.get('[data-cy="mfa-signal"]').should('contain.text', 'MFA signal')
+        cy.get('[data-cy="phishing-resistant"]').should('not.exist')
+        cy.get('[data-cy="mfa-unknown-reason"]').should('not.exist')
+      })
+
+    cy.contains('[data-cy="oidc-login-details"]', INSTITUTIONS.PHISHING_RESISTANT.idp_name).within(
+      () => {
+        cy.get('[data-cy="mfa-signal"]').should('exist')
+        cy.get('[data-cy="phishing-resistant"]').should('contain.text', 'Phishing-resistant')
+      },
+    )
+    cy.get('[data-cy="phishing-resistant"]').should('have.length', 1)
 
     cy.contains('[data-cy="oidc-login-details"]', INSTITUTIONS.WITHOUT_MFA.idp_name)
       .should('contain.text', PROVIDER.name)
-      .find('[data-cy="no-mfa-signal"]')
-      .should('contain.text', 'No MFA signal')
+      .find('[data-cy="mfa-unknown"]')
+      .should('contain.text', 'MFA unknown')
+      .and('have.class', 'MuiChip-colorWarning')
+
+    // CTRL can't tell skipped MFA from MFA the provider didn't report, so no row claims there was none
+    cy.contains('No MFA').should('not.exist')
   })
 
-  it('should show why there are no claims instead of an MFA result', () => {
+  it('should show why each unknown MFA result is unknown', () => {
     cy.login(TestUsers.ORG_ADMIN.email)
     cy.visit('/audit-logs')
 
-    cy.contains('[data-cy="oidc-login-details"]', 'Claims unavailable')
+    const { ACR, CUSTOM_MFA_CLAIM } = TestOIDC
+    const reasons = [
+      `Not recognised as MFA: acr ${ACR.PASSWORD_ONLY}`,
+      'ID token audience does not include this client',
+      `No acr or amr sent. ${CUSTOM_MFA_CLAIM} not sent`,
+      'acr arrived in an unexpected format',
+    ]
+    reasons.forEach((reason) => {
+      cy.contains('[data-cy="mfa-unknown-reason"]', reason)
+        .parent('[data-cy="oidc-login-details"]')
+        .within(() => {
+          cy.get('[data-cy="mfa-unknown"]').should('exist')
+          cy.get('[data-cy="mfa-signal"]').should('not.exist')
+        })
+    })
+  })
+
+  it('should show a login refused for not carrying the MFA signal as blocked', () => {
+    cy.login(TestUsers.ORG_ADMIN.email)
+    cy.visit('/audit-logs')
+
+    cy.get('[data-cy="login-blocked"]').should('have.length', 1)
+    cy.contains('[data-cy="oidc-login-details"]', 'Login blocked')
       .should('contain.text', TestOIDC.PROVIDER.name)
-      .and('contain.text', 'ID token audience does not include this client')
       .within(() => {
-        cy.get('[data-cy="mfa-signal"]').should('not.exist')
-        cy.get('[data-cy="no-mfa-signal"]').should('not.exist')
+        cy.get('[data-cy="mfa-unknown"]').should('exist')
+        cy.get('[data-cy="login-blocked"]').should('have.class', 'MuiChip-colorError')
+        cy.get('[data-cy="mfa-unknown-reason"]').should('exist')
       })
   })
 
