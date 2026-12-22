@@ -1045,7 +1045,7 @@ describe('InvitesController', () => {
       expect(response.status).toEqual(401)
       console.log('Response:', response)
       const body = response.body
-      expect(body.message).toBe('Incorrect Permissions')
+      expect(body.message).toBe('Invalid credentials')
     })
   })
 

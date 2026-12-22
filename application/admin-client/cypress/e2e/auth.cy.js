@@ -1,6 +1,7 @@
 /// <reference types="cypress" />
 
 const { TestUsers } = require('../../../common/testing/constants')
+const { LOGIN_ERROR_MESSAGE } = require('../../../common/src/validation')
 
 beforeEach(() => {
   cy.task('reset')
@@ -27,9 +28,42 @@ describe('auth', () => {
     cy.get('input[name="password"]').type(TestUsers.PARTICIPANT_COMPLETED.password)
     cy.get('button[type="submit"]').click()
 
-    // Expect to stay on the login page & error message popup
+    // Expect to stay on the login page & generic error message popup
     cy.url().should('not.include', '/surveys')
-    cy.contains('admin privileges').should('exist')
+    cy.contains(LOGIN_ERROR_MESSAGE).should('exist')
+  })
+
+  it('Incorrect user shows generic error message', () => {
+    cy.visit('/')
+    cy.get('input[name="email"]').type('definitely@fake.com')
+    cy.get('input[name="password"]').type(TestUsers.STUDY_ADMIN.password)
+    cy.get('button[type="submit"]').click()
+
+    // Expect to stay on the login page & generic error message popup
+    cy.url().should('not.include', '/surveys')
+    cy.contains(LOGIN_ERROR_MESSAGE).should('exist')
+  })
+
+  it('Incorrect password (short) shows generic error message', () => {
+    cy.visit('/')
+    cy.get('input[name="email"]').type(TestUsers.STUDY_ADMIN.email)
+    cy.get('input[name="password"]').type('short')
+    cy.get('button[type="submit"]').click()
+
+    // Expect to stay on the login page & generic error message popup
+    cy.url().should('not.include', '/surveys')
+    cy.contains(LOGIN_ERROR_MESSAGE).should('exist')
+  })
+
+  it('Incorrect password (valid) shows generic error message', () => {
+    cy.visit('/')
+    cy.get('input[name="email"]').type(TestUsers.STUDY_ADMIN.email)
+    cy.get('input[name="password"]').type(`${TestUsers.STUDY_ADMIN.password}wrong`)
+    cy.get('button[type="submit"]').click()
+
+    // Expect to stay on the login page & generic error message popup
+    cy.url().should('not.include', '/surveys')
+    cy.contains(LOGIN_ERROR_MESSAGE).should('exist')
   })
 
   it('can use oidc login and disable password login', () => {

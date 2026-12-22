@@ -1,6 +1,7 @@
 /// <reference types="cypress" />
 
 const { TestUsers } = require('../../../common/testing/constants')
+const { LOGIN_ERROR_MESSAGE } = require('../../../common/src/validation')
 
 beforeEach(() => {
   cy.task('reset')
@@ -75,6 +76,6 @@ describe('Password Reset', () => {
     cy.get('input[name="email"]').type(TestUsers.PASSWORD_RESET_USER.email)
     cy.get('input[name="password"]').type(TestUsers.PASSWORD_RESET_USER.password)
     cy.get('button[type="submit"]').click()
-    cy.contains('admin priv').should('exist')
+    cy.contains(LOGIN_ERROR_MESSAGE).should('exist')
   })
 })

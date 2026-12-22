@@ -5,12 +5,13 @@ import logger from 'common/src/logger'
 import * as crypto from 'crypto'
 import {
   NoTokenError,
-  IncorrectPermissionsError,
   UnprocessableError,
   NotFoundError,
+  InvalidCredentialsError,
 } from './middlewares/ErrorHandler'
 import prisma from './PrismaClient'
 import { Role } from '@prisma/client'
+import { AUTH_ERROR_MESSAGE } from 'common/src/validation'
 
 export interface RequestWithAuthentication {
   path: string
@@ -54,9 +55,8 @@ export function expressAuthentication(
               })
               if (!scopes.includes(user.role)) {
                 reject(
-                  new IncorrectPermissionsError({
-                    message: 'JWT does not contain required scope.',
-                    scopes,
+                  new InvalidCredentialsError({
+                    message: AUTH_ERROR_MESSAGE,
                   }),
                 )
                 return
