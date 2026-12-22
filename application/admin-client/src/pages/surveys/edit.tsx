@@ -190,8 +190,14 @@ export const SurveyEditor = () => {
     if (surveyData && !justLoaded && !isSurveyInvalid) {
       setSavePending(true)
       const saveTimer = setTimeout(() => {
-        mutate({ id: surveyId as string, values: { data: surveyData }, invalidates: [] })
-        setSavePending(false)
+        mutate(
+          { id: surveyId as string, values: { data: surveyData }, invalidates: [] },
+          {
+            onSuccess: () => {
+              setSavePending(false)
+            },
+          },
+        )
       }, 2000)
       return () => clearTimeout(saveTimer)
     }
