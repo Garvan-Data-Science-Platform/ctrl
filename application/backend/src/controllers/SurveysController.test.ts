@@ -384,6 +384,30 @@ describe('SurveysController', () => {
         .post(`/studies/${TestStudies.TEST_STUDY.id}/surveys/2/publish`)
         .set({ Authorization: `Bearer ${tokenAdmin}` })
       expect(response.status).toBe(422)
+      expect(response.body.message).toBe('Validation Failed')
+    })
+
+    it('should fail to publish a survey with invalid input (e.g. XSS)', async () => {
+      await prisma.surveyVersion.update({
+        where: {
+          id: 1,
+          studyId: TestStudies.TEST_STUDY.id,
+        },
+        data: {
+          data: [
+            {
+              title: 'Title<script>alert("xss-title")</script>',
+              text: 'Description<script>alert("xss-description")</script>',
+              elements: [{ type: 'question-checkbox', data: { text: 'Q1' } }],
+            },
+          ],
+        },
+      })
+      const response = await request(app)
+        .post(`/studies/${TestStudies.TEST_STUDY.id}/surveys/2/publish`)
+        .set({ Authorization: `Bearer ${tokenAdmin}` })
+      expect(response.status).toBe(422)
+      expect(response.body.message).toBe('Validation Failed')
     })
   })
   describe('GET /studies/{studyId}/surveys/{versionNumber}/participants/answers', () => {

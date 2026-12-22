@@ -33,6 +33,7 @@ import '../jsontypes'
 import { validateAnswers } from 'common/src/surveys/validateSurveyAnswers'
 import { populateSurveyStepAnswers } from 'common/src/surveys/populateSurveyStepAnswers'
 import { ValidateErrorResponse } from 'common/types/api/errors'
+import { getInvalidSurveyStepIndices } from 'common/src/surveys/validateDraftSurvey'
 import {
   answersFromPreviousSurvey,
   combineGuardianAnswers,
@@ -590,6 +591,14 @@ export class SurveysController extends Controller {
           )
         }
       }
+    }
+
+    const invalidSteps = getInvalidSurveyStepIndices(survey.data)
+    if (invalidSteps.length > 0) {
+      throw new ValidateError(
+        { step: { message: 'Invalid Survey step' } },
+        `Invalid survey steps at indices: ${invalidSteps.join(', ')}`,
+      )
     }
 
     const newSurveyVersion = await this.surveyRepo.create({
